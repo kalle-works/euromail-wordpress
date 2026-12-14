@@ -4,20 +4,20 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "c5b506078c48cb3d0be0ed8a7e844654",
+    "content-hash": "5d6706ed38763bc9834eba13ad704da5",
     "packages": [
         {
             "name": "euromail/euromail",
-            "version": "v1.1.1",
+            "version": "v1.4.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/kalle-works/euromail-php.git",
-                "reference": "9587902a7ba3311d96c81facdadbb584e9a84640"
+                "reference": "5b86d2f1e65081422e6064359abf3770d5f9295c"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/kalle-works/euromail-php/zipball/9587902a7ba3311d96c81facdadbb584e9a84640",
-                "reference": "9587902a7ba3311d96c81facdadbb584e9a84640",
+                "url": "https://api.github.com/repos/kalle-works/euromail-php/zipball/5b86d2f1e65081422e6064359abf3770d5f9295c",
+                "reference": "5b86d2f1e65081422e6064359abf3770d5f9295c",
                 "shasum": ""
             },
             "require": {
@@ -25,7 +25,11 @@
                 "php": ">=7.4"
             },
             "require-dev": {
+                "phpstan/phpstan": "^2.2",
                 "phpunit/phpunit": "^9.6"
+            },
+            "suggest": {
+                "ext-curl": "Used for HTTP transport when available; falls back to PHP streams otherwise"
             },
             "type": "library",
             "autoload": {
@@ -33,16 +37,48 @@
                     "EuroMail\\": "src/"
                 }
             },
+            "autoload-dev": {
+                "psr-4": {
+                    "EuroMail\\Tests\\": "tests/"
+                }
+            },
             "notification-url": "https://packagist.org/downloads/",
+            "scripts": {
+                "test": [
+                    "phpunit"
+                ],
+                "lint": [
+                    "find src tests -name '*.php' -print0 | xargs -0 -n1 php -l"
+                ],
+                "analyse": [
+                    "phpstan analyse --no-progress"
+                ],
+                "check": [
+                    "@lint",
+                    "@analyse",
+                    "@test"
+                ]
+            },
             "license": [
                 "MIT"
             ],
             "description": "Official PHP SDK for the euromail.dev transactional email API",
+            "homepage": "https://euromail.dev",
+            "keywords": [
+                "api",
+                "email",
+                "euromail",
+                "gdpr",
+                "sdk",
+                "smtp",
+                "transactional"
+            ],
             "support": {
+                "docs": "https://euromail.dev/docs",
                 "issues": "https://github.com/kalle-works/euromail-php/issues",
-                "source": "https://github.com/kalle-works/euromail-php/tree/v1.1.1"
+                "source": "https://github.com/kalle-works/euromail-php"
             },
-            "time": "2026-09-04T13:44:24+00:00"
+            "time": "2026-12-07T09:15:46+00:00"
         }
     ],
     "packages-dev": [
