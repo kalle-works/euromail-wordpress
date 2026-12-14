@@ -15,11 +15,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Euromail_Plugin {
 
 	/**
-	 * Load the text domain and hook the mailer (and admin UI) into WordPress.
+	 * Hook the mailer (and admin UI) into WordPress.
 	 */
 	public function init() {
-		load_plugin_textdomain( 'euromail', false, dirname( plugin_basename( EUROMAIL_PLUGIN_FILE ) ) . '/languages' );
-
 		$mailer = new Euromail_Mailer();
 		add_filter( 'pre_wp_mail', array( $mailer, 'pre_wp_mail' ), 10, 2 );
 

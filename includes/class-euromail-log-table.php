@@ -329,8 +329,12 @@ class Euromail_Log_Table extends WP_List_Table {
 			return;
 		}
 
-		foreach ( wp_unslash( $_REQUEST['log'] ) as $id ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.MissingUnslash
-			Euromail_Logger::delete( absint( $id ) );
+		$ids = array_map( 'sanitize_text_field', wp_unslash( $_REQUEST['log'] ) );
+		foreach ( $ids as $id ) {
+			$log_id = (int) $id;
+			if ( $log_id > 0 && (string) $log_id === $id ) {
+				Euromail_Logger::delete( $log_id );
+			}
 		}
 	}
 }
