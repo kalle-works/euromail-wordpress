@@ -674,7 +674,7 @@ class Euromail_Admin {
 			);
 		}
 
-		$format  = isset( $_POST['euromail_test_format'] ) ? sanitize_text_field( wp_unslash( $_POST['euromail_test_format'] ) ) : 'html';
+		$format = isset( $_POST['euromail_test_format'] ) ? sanitize_text_field( wp_unslash( $_POST['euromail_test_format'] ) ) : 'html';
 		// A unique subject keeps repeated tests distinguishable in the inbox and log.
 		$subject = __( 'Euromail test email', 'euromail-smtp-email-api' ) . ' [' . substr( wp_generate_uuid4(), 0, 13 ) . ']';
 
