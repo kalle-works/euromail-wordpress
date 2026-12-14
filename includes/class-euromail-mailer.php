@@ -310,6 +310,11 @@ class Euromail_Mailer {
 		);
 	}
 
+	/** Whether the selected chain can handle a test without falling back to core. */
+	public function has_backends() {
+		return ! empty( $this->get_backends() );
+	}
+
 	/**
 	 * Build the ordered list of send backends to try, keyed by name.
 	 *

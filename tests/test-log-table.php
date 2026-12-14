@@ -86,4 +86,35 @@ class Test_Euromail_Log_Table extends WP_UnitTestCase {
 
 		$this->assertNotNull( Euromail_Logger::get( $id ) );
 	}
+
+	public function test_delivery_filters_keep_search_counts_and_selected_status() {
+		$this->insert_row( array( 'status' => 'sent' ) );
+		foreach ( array( 'delivered', 'opened', 'clicked', 'bounced', 'complained' ) as $status ) {
+			$this->insert_row( array( 'status' => $status ) );
+			$this->insert_row(
+				array(
+					'status'  => $status,
+					'subject' => 'Other message',
+				)
+			);
+
+			$_REQUEST = array(
+				'status' => $status,
+				's'      => 'Log table test',
+			);
+			$_GET     = $_REQUEST;
+			$table    = new Euromail_Log_Table();
+			$table->prepare_items();
+			$this->assertCount( 1, $table->items );
+			$this->assertSame( $status, $table->items[0]['status'] );
+			$this->assertSame( 1, $table->get_pagination_arg( 'total_items' ) );
+
+			ob_start();
+			$table->views();
+			$table->search_box( 'Search', 'test-log' );
+			$html = ob_get_clean();
+			$this->assertStringContainsString( Euromail_Log_Table::status_label( $status ) . ' (1)', $html );
+			$this->assertStringContainsString( 'name="status" value="' . $status . '"', $html );
+		}
+	}
 }

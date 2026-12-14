@@ -25,7 +25,11 @@ class Euromail_Log_Table extends WP_List_Table {
 	 *
 	 * @var string[]
 	 */
-	const STATUSES = array( 'sending', 'sent', 'queued', 'failed' );
+	const STATUSES = array( 'sending', 'queued', 'sent', 'delivered', 'opened', 'clicked', 'bounced', 'complained', 'failed' );
+
+	private $counts     = array();
+	private $status     = '';
+	private $has_search = false;
 
 	public function __construct() {
 		parent::__construct(
@@ -79,63 +83,49 @@ class Euromail_Log_Table extends WP_List_Table {
 	}
 
 	public function no_items() {
+		if ( $this->has_search || '' !== $this->status ) {
+			esc_html_e( 'No emails match these filters.', 'euromail-smtp-email-api' );
+			printf( ' <a href="%s">%s</a>', esc_url( admin_url( 'admin.php?page=euromail-log' ) ), esc_html__( 'Clear filters', 'euromail-smtp-email-api' ) );
+			return;
+		}
+
 		esc_html_e( 'No emails logged yet.', 'euromail-smtp-email-api' );
 	}
 
 	/**
-	 * "All | Sending | Sent | Retrying | Failed" filter links above the
-	 * table, each showing that status's row count — the same convention
-	 * WP core's own list tables (Posts, Plugins, ...) use.
-	 *
-	 * @return array<string,string>
+	 * Counts follow the search term. Changing status starts on page one.
 	 */
 	protected function get_views() {
-		global $wpdb;
-		$table = Euromail_Logger::table_name();
+		$base_url = remove_query_arg( array( 'status', 'paged', 'action', 'action2', 'log', '_wpnonce', '_wp_http_referer' ) );
+		$views    = array();
 
-		$current_status = isset( $_REQUEST['status'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['status'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-
-		$base_url = remove_query_arg( array( 'status', 'paged' ) );
-
-		$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
-
-		$views = array(
-			'all' => sprintf(
-				'<a href="%s"%s>%s</a>',
-				esc_url( $base_url ),
-				'' === $current_status ? ' class="current"' : '',
-				sprintf( '%s <span class="count">(%d)</span>', esc_html__( 'All', 'euromail-smtp-email-api' ), $total )
-			),
-		);
-
-		foreach ( self::STATUSES as $status ) {
-			$count = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE status = %s", $status ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-
-			if ( 0 === $count ) {
+		foreach ( array_merge( array( '' ), self::STATUSES ) as $status ) {
+			$all   = '' === $status;
+			$count = $all ? array_sum( $this->counts ) : ( $this->counts[ $status ] ?? 0 );
+			if ( ! $all && ! $count && $this->status !== $status ) {
 				continue;
 			}
 
-			$views[ $status ] = sprintf(
-				'<a href="%s"%s>%s</a>',
-				esc_url( add_query_arg( 'status', $status, $base_url ) ),
-				$current_status === $status ? ' class="current"' : '',
-				sprintf( '%s <span class="count">(%d)</span>', esc_html( self::status_label( $status ) ), $count )
+			$views[ $all ? 'all' : $status ] = sprintf(
+				'<a href="%s"%s>%s (%d)</a>',
+				esc_url( $all ? $base_url : add_query_arg( 'status', $status, $base_url ) ),
+				$this->status === $status ? ' class="current" aria-current="page"' : '',
+				esc_html( $all ? __( 'All', 'euromail-smtp-email-api' ) : self::status_label( $status ) ),
+				$count
 			);
 		}
 
 		return $views;
 	}
 
-	/**
-	 * Translated display label for a status value. Every status a row can
-	 * ever hold (including ones the webhook receiver and "Refresh status"
-	 * apply — delivered/opened/clicked/bounced/complained — not only the
-	 * four filter views above) goes through here, so nothing in the log's
-	 * Status column ever shows an untranslated raw enum value.
-	 *
-	 * @param string $status Raw status value.
-	 * @return string
-	 */
+	/** Preserve the active status across searches. */
+	public function search_box( $text, $input_id ) {
+		if ( '' !== $this->status ) {
+			printf( '<input type="hidden" name="status" value="%s" />', esc_attr( $this->status ) );
+		}
+		parent::search_box( $text, $input_id );
+	}
+
 	public static function status_label( $status ) {
 		$labels = array(
 			'sending'    => __( 'Sending', 'euromail-smtp-email-api' ),
@@ -271,7 +261,20 @@ class Euromail_Log_Table extends WP_List_Table {
 
 		$status_filter = isset( $_REQUEST['status'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['status'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 
-		if ( in_array( $status_filter, self::STATUSES, true ) ) {
+		$this->status     = in_array( $status_filter, self::STATUSES, true ) ? $status_filter : '';
+		$this->has_search = '' !== $search;
+
+		// Count all matching states in one query, before narrowing the rows.
+		$groups = $this->has_search
+			? $wpdb->get_results( $wpdb->prepare( "SELECT status, COUNT(*) AS quantity FROM {$table} WHERE (mail_to LIKE %s OR subject LIKE %s) GROUP BY status", $like, $like ) ) // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			: $wpdb->get_results( "SELECT status, COUNT(*) AS quantity FROM {$table} GROUP BY status" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+		$this->counts = array();
+		foreach ( $groups as $group ) {
+			$this->counts[ $group->status ] = (int) $group->quantity;
+		}
+
+		if ( '' !== $this->status ) {
 			$where[]        = 'status = %s';
 			$where_values[] = $status_filter;
 		}
@@ -284,16 +287,12 @@ class Euromail_Log_Table extends WP_List_Table {
 			: 'created_at';
 		$order            = isset( $_REQUEST['order'] ) && 'asc' === strtolower( sanitize_text_field( wp_unslash( $_REQUEST['order'] ) ) ) ? 'ASC' : 'DESC'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 
-		$total_sql = "SELECT COUNT(*) FROM {$table} {$where_sql}"; // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-
-		$total_items = $where_values
-			? (int) $wpdb->get_var( $wpdb->prepare( $total_sql, $where_values ) ) // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
-			: (int) $wpdb->get_var( $total_sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		$total_items = '' === $this->status ? array_sum( $this->counts ) : ( $this->counts[ $this->status ] ?? 0 );
 
 		$current_page = $this->get_pagenum();
 		$offset       = ( $current_page - 1 ) * self::PER_PAGE;
 
-		$items_sql    = "SELECT * FROM {$table} {$where_sql} ORDER BY {$orderby} {$order} LIMIT %d OFFSET %d"; // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$items_sql    = "SELECT * FROM {$table} {$where_sql} ORDER BY {$orderby} {$order}, id {$order} LIMIT %d OFFSET %d"; // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$query_values = array_merge( $where_values, array( self::PER_PAGE, $offset ) );
 
 		$this->items = $wpdb->get_results( $wpdb->prepare( $items_sql, $query_values ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
