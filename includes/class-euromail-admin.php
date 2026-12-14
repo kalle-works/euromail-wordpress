@@ -181,6 +181,12 @@ class Euromail_Admin {
 
 			<?php settings_errors( 'euromail_settings' ); ?>
 
+			<?php if ( Euromail_Settings::is_configured() ) : ?>
+				<p><a class="button" href="<?php echo esc_url( admin_url( 'admin.php?page=euromail-test' ) ); ?>"><?php esc_html_e( 'Send a test with saved settings', 'euromail-smtp-email-api' ); ?></a></p>
+			<?php else : ?>
+				<p><?php esc_html_e( 'Choose API or SMTP, enter the connection details and save your changes. Then send a test email to check the connection.', 'euromail-smtp-email-api' ); ?></p>
+			<?php endif; ?>
+
 			<form method="post" action="">
 				<?php wp_nonce_field( 'euromail_settings', 'euromail_settings_nonce' ); ?>
 
@@ -589,20 +595,24 @@ class Euromail_Admin {
 		<div class="wrap">
 			<h1><?php esc_html_e( 'Euromail – Send Test', 'euromail-smtp-email-api' ); ?></h1>
 
+			<?php if ( ! Euromail_Settings::is_configured() ) : ?>
+				<p><?php esc_html_e( 'Save an API key or SMTP settings before sending a test.', 'euromail-smtp-email-api' ); ?>
+					<a href="<?php echo esc_url( admin_url( 'admin.php?page=euromail' ) ); ?>"><?php esc_html_e( 'Open settings', 'euromail-smtp-email-api' ); ?></a>
+				</p>
+			<?php endif; ?>
+
 			<?php if ( null !== $result ) : ?>
-				<?php if ( $result['success'] ) : ?>
-					<div class="notice notice-success"><p>
-						<?php
-						printf(
+				<div class="notice <?php echo esc_attr( $result['notice'] ?? 'notice-error' ); ?>"><p>
+					<?php echo esc_html( $result['message'] ); ?>
+					<?php if ( ! empty( $result['log_id'] ) ) : ?>
+						<a href="<?php echo esc_url( admin_url( 'admin.php?page=euromail-log&action=view&id=' . (int) $result['log_id'] ) ); ?>">
+							<?php
 							/* translators: %d: delivery log row ID */
-							esc_html__( 'Test email sent. Log entry #%d.', 'euromail-smtp-email-api' ),
-							(int) $result['log_id']
-						);
-						?>
-					</p></div>
-				<?php else : ?>
-					<div class="notice notice-error"><p><?php echo esc_html( $result['message'] ); ?></p></div>
-				<?php endif; ?>
+							printf( esc_html__( 'Log entry #%d', 'euromail-smtp-email-api' ), (int) $result['log_id'] );
+							?>
+						</a>
+					<?php endif; ?>
+				</p></div>
 			<?php endif; ?>
 
 			<form method="post" action="">
@@ -664,8 +674,9 @@ class Euromail_Admin {
 			);
 		}
 
-		$format  = isset( $_POST['euromail_test_format'] ) ? sanitize_text_field( wp_unslash( $_POST['euromail_test_format'] ) ) : 'html';
-		$subject = __( 'Euromail test email', 'euromail-smtp-email-api' );
+		$format = isset( $_POST['euromail_test_format'] ) ? sanitize_text_field( wp_unslash( $_POST['euromail_test_format'] ) ) : 'html';
+		// A unique subject keeps repeated tests distinguishable in the inbox and log.
+		$subject = __( 'Euromail test email', 'euromail-smtp-email-api' ) . ' [' . substr( wp_generate_uuid4(), 0, 13 ) . ']';
 
 		if ( 'plain' === $format ) {
 			$headers = 'Content-Type: text/plain; charset=UTF-8';
@@ -676,38 +687,73 @@ class Euromail_Admin {
 		}
 
 		$override_filter = $this->build_backend_override_filter();
+		if ( false === $override_filter || ! Euromail_Settings::is_configured() ) {
+			return array(
+				'success' => false,
+				'message' => __( 'The selected sending method is not configured. Check your Euromail settings.', 'euromail-smtp-email-api' ),
+			);
+		}
 
 		if ( null !== $override_filter ) {
 			add_filter( 'euromail_backends', $override_filter );
 		}
 
-		$sent = wp_mail( $to, $subject, $message, $headers );
-
-		if ( null !== $override_filter ) {
-			remove_filter( 'euromail_backends', $override_filter );
+		try {
+			$mailer = new Euromail_Mailer();
+			if ( ! $mailer->has_backends() ) {
+				return array(
+					'success' => false,
+					'message' => __( 'No sending method is available. Check your API or SMTP settings.', 'euromail-smtp-email-api' ),
+				);
+			}
+			$sent = wp_mail( $to, $subject, $message, $headers );
+		} finally {
+			if ( null !== $override_filter ) {
+				remove_filter( 'euromail_backends', $override_filter );
+			}
 		}
 
 		global $wpdb;
-		$log_id = (int) $wpdb->get_var(
+		$row = $wpdb->get_row(
 			$wpdb->prepare(
-				'SELECT id FROM ' . Euromail_Logger::table_name() . ' WHERE mail_to LIKE %s ORDER BY id DESC LIMIT 1', // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
-				'%' . $wpdb->esc_like( $to ) . '%'
+				'SELECT id, status, error FROM ' . Euromail_Logger::table_name() . ' WHERE mail_to = %s AND subject = %s LIMIT 1', // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
+				$to,
+				$subject
 			)
 		);
 
-		if ( ! $sent ) {
-			$log   = $log_id ? Euromail_Logger::get( $log_id ) : null;
-			$error = ( $log && ! empty( $log['error'] ) ) ? $log['error'] : __( 'Failed to send the test email.', 'euromail-smtp-email-api' );
-
+		if ( ! $row ) {
 			return array(
 				'success' => false,
-				'message' => $error,
+				'notice'  => 'notice-warning',
+				'message' => __( 'No matching Euromail log entry was found. Check the log before sending another test.', 'euromail-smtp-email-api' ),
+			);
+		}
+
+		if ( 'queued' === $row->status ) {
+			return array(
+				'success' => false,
+				'notice'  => 'notice-warning',
+				'message' => __( 'The test email is queued for an automatic retry. Check the log before sending again.', 'euromail-smtp-email-api' ),
+				'log_id'  => (int) $row->id,
+			);
+		}
+
+		if ( $sent && 'sent' === $row->status ) {
+			return array(
+				'success' => true,
+				'notice'  => 'notice-success',
+				'message' => __( 'Test email sent. The sending service accepted the message. Delivery is not confirmed.', 'euromail-smtp-email-api' ),
+				'log_id'  => (int) $row->id,
 			);
 		}
 
 		return array(
-			'success' => true,
-			'log_id'  => $log_id,
+			'success' => false,
+			'notice'  => in_array( $row->status, array( 'failed', 'bounced', 'complained' ), true ) ? 'notice-error' : 'notice-info',
+			/* translators: %s: recorded message status */
+			'message' => sprintf( __( 'Test email status: %s.', 'euromail-smtp-email-api' ), Euromail_Log_Table::status_label( $row->status ) ) . ' ' . (string) $row->error,
+			'log_id'  => (int) $row->id,
 		);
 	}
 
@@ -718,24 +764,24 @@ class Euromail_Admin {
 	 * Returns null for the "Default" choice, meaning: don't override,
 	 * behave exactly as a real wp_mail() call would.
 	 *
-	 * @return callable|null
+	 * @return callable|null|false False if the requested method is unavailable.
 	 */
 	private function build_backend_override_filter() {
 		$choice = isset( $_POST['euromail_test_backend'] ) ? sanitize_text_field( wp_unslash( $_POST['euromail_test_backend'] ) ) : 'default'; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- called only from send_test_email(), which verifies the nonce first.
 
-		if ( 'api' === $choice && class_exists( 'Euromail_Api_Backend' ) ) {
+		if ( 'api' === $choice && Euromail_Settings::is_api_configured() && class_exists( 'Euromail_Api_Backend' ) ) {
 			return function () {
 				return array( 'api' => new Euromail_Api_Backend() );
 			};
 		}
 
-		if ( 'smtp' === $choice && class_exists( 'Euromail_Smtp_Backend' ) ) {
+		if ( 'smtp' === $choice && Euromail_Settings::is_smtp_configured() && class_exists( 'Euromail_Smtp_Backend' ) ) {
 			return function () {
 				return array( 'smtp' => new Euromail_Smtp_Backend() );
 			};
 		}
 
-		return null;
+		return 'default' === $choice ? null : false;
 	}
 
 	/**
@@ -962,7 +1008,7 @@ class Euromail_Admin {
 					<td>
 						<?php $events = self::decode_events( $row['events'] ); ?>
 						<?php if ( empty( $events ) ) : ?>
-							<em><?php esc_html_e( 'No events yet.', 'euromail-smtp-email-api' ); ?></em>
+							<em><?php esc_html_e( 'No events recorded.', 'euromail-smtp-email-api' ); ?></em>
 						<?php else : ?>
 							<table class="widefat striped" style="max-width: 480px;">
 								<thead>

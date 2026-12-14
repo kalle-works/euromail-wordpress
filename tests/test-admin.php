@@ -776,3 +776,74 @@ class Test_Euromail_Admin_Log_Page_Actions_Wiring extends WP_UnitTestCase {
 		);
 	}
 }
+
+class Test_Euromail_Admin_Test_Send extends WP_UnitTestCase {
+
+	public function set_up() {
+		parent::set_up();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		update_option( 'euromail_backend', 'api' );
+		update_option( 'euromail_api_key', 'em_live_test' );
+		delete_option( 'euromail_smtp_host' );
+		$_POST = array(
+			'euromail_send_test_nonce'  => wp_create_nonce( 'euromail_send_test' ),
+			'euromail_send_test_submit' => 'Send',
+			'euromail_test_to'          => 'recipient@example.com',
+		);
+	}
+
+	public function tear_down() {
+		$_POST = array();
+		parent::tear_down();
+	}
+
+	private function render_test() {
+		$admin = new Euromail_Admin();
+		ob_start();
+		$admin->render_send_test_page();
+		return ob_get_clean();
+	}
+
+	public function test_unavailable_override_never_uses_another_transport() {
+		$_POST['euromail_test_backend'] = 'smtp';
+		$before                         = did_filter( 'wp_mail' );
+		$html                           = $this->render_test();
+		$this->assertStringContainsString( 'not configured', $html );
+		$this->assertSame( $before, did_filter( 'wp_mail' ) );
+	}
+
+	public function test_unconfigured_test_does_not_send_through_core() {
+		delete_option( 'euromail_api_key' );
+		$before = did_filter( 'wp_mail' );
+		$html   = $this->render_test();
+		$this->assertStringContainsString( 'Open settings', $html );
+		$this->assertSame( $before, did_filter( 'wp_mail' ) );
+	}
+
+	public function test_missing_test_row_never_links_to_an_old_send() {
+		Euromail_Logger::create(
+			array(
+				'mail_to' => 'recipient@example.com',
+				'subject' => 'Euromail test email',
+				'status'  => 'sent',
+			)
+		);
+		// Simulate a successful handoff with no matching log row.
+		add_filter(
+			'euromail_backends',
+			static function () {
+				return array( 'api' => new Euromail_Test_Capturing_Backend( 'fake' ) );
+			}
+		);
+		add_filter(
+			'wp_mail',
+			static function ( $atts ) {
+				$atts['subject'] = 'Different subject';
+				return $atts;
+			}
+		);
+		$html = $this->render_test();
+		$this->assertStringNotContainsString( 'Log entry #', $html );
+		$this->assertStringContainsString( 'No matching Euromail log entry', $html );
+	}
+}

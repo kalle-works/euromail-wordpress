@@ -15,11 +15,11 @@ test( 'the Send Test page delivers through the mock API with the expected payloa
 
 	await request.post( `${ MOCK_API_URL }/_reset` );
 
-	await page.goto( '/wp-admin/admin.php?page=euromail-test' );
+	await page.getByRole( 'link', { name: 'Send a test with saved settings' } ).click();
 	await page.fill( '#euromail_test_to', 'recipient@example.com' );
 	await page.click( 'input[name="euromail_send_test_submit"]' );
 
-	await expect( page.locator( '.notice-success' ) ).toContainText( 'Test email sent. Log entry #' );
+	await expect( page.locator( '.notice-success' ) ).toContainText( 'Test email sent. The sending service accepted the message. Delivery is not confirmed.' );
 
 	const response = await request.get( `${ MOCK_API_URL }/_requests` );
 	const { requests } = await response.json();
@@ -29,8 +29,13 @@ test( 'the Send Test page delivers through the mock API with the expected payloa
 	const last = requests[ requests.length - 1 ];
 
 	expect( last.body.to ).toContain( 'recipient@example.com' );
-	expect( last.body.subject ).toBe( 'Euromail test email' );
+	expect( last.body.subject ).toMatch( /^Euromail test email \[[a-f0-9]{8}-[a-f0-9]{4}\]$/ );
 	expect( last.body.html_body ).toBeTruthy();
 	expect( typeof last.body.idempotency_key ).toBe( 'string' );
 	expect( last.headers.authorization ).toBe( 'Bearer em_live_e2etest' );
+	const entry = page.locator( '.notice-success a' );
+	await expect( entry ).toHaveText( /^Log entry #\d+$/ );
+	await entry.click();
+	await expect( page.locator( '.form-table' ) ).toContainText( last.body.subject );
+	await expect( page.locator( '.form-table' ) ).toContainText( last.body.idempotency_key );
 } );
