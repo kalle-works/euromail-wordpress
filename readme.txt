@@ -47,7 +47,9 @@ With SMTP, the selected server receives the message and any configured authentic
 
 == Installation ==
 
-1. Install and activate the plugin through the WordPress admin, or upload the `euromail` folder to `/wp-content/plugins/` and activate it from the Plugins screen.
+If you installed the earlier GitHub ZIP in the `euromail` folder, deactivate it before activating the directory version. Keep your settings and log by leaving data removal on uninstall disabled.
+
+1. Install and activate the plugin through the WordPress admin, or upload the `euromail-smtp-email-api` folder to `/wp-content/plugins/` and activate it from the Plugins screen.
 2. Go to **Euromail → Settings**.
 3. Choose a sending backend:
    * **Euromail API** — paste your API key. Use the "Verify key" button to confirm it works before saving.

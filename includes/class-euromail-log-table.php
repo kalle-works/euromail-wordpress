@@ -43,12 +43,12 @@ class Euromail_Log_Table extends WP_List_Table {
 	public function get_columns() {
 		return array(
 			'cb'         => '<input type="checkbox" />',
-			'created_at' => __( 'Date', 'euromail' ),
-			'status'     => __( 'Status', 'euromail' ),
-			'backend'    => __( 'Backend', 'euromail' ),
-			'mail_to'    => __( 'To', 'euromail' ),
-			'subject'    => __( 'Subject', 'euromail' ),
-			'attempts'   => __( 'Attempts', 'euromail' ),
+			'created_at' => __( 'Date', 'euromail-smtp-email-api' ),
+			'status'     => __( 'Status', 'euromail-smtp-email-api' ),
+			'backend'    => __( 'Backend', 'euromail-smtp-email-api' ),
+			'mail_to'    => __( 'To', 'euromail-smtp-email-api' ),
+			'subject'    => __( 'Subject', 'euromail-smtp-email-api' ),
+			'attempts'   => __( 'Attempts', 'euromail-smtp-email-api' ),
 		);
 	}
 
@@ -74,12 +74,12 @@ class Euromail_Log_Table extends WP_List_Table {
 	 */
 	protected function get_bulk_actions() {
 		return array(
-			'delete' => __( 'Delete', 'euromail' ),
+			'delete' => __( 'Delete', 'euromail-smtp-email-api' ),
 		);
 	}
 
 	public function no_items() {
-		esc_html_e( 'No emails logged yet.', 'euromail' );
+		esc_html_e( 'No emails logged yet.', 'euromail-smtp-email-api' );
 	}
 
 	/**
@@ -104,7 +104,7 @@ class Euromail_Log_Table extends WP_List_Table {
 				'<a href="%s"%s>%s</a>',
 				esc_url( $base_url ),
 				'' === $current_status ? ' class="current"' : '',
-				sprintf( '%s <span class="count">(%d)</span>', esc_html__( 'All', 'euromail' ), $total )
+				sprintf( '%s <span class="count">(%d)</span>', esc_html__( 'All', 'euromail-smtp-email-api' ), $total )
 			),
 		);
 
@@ -138,15 +138,15 @@ class Euromail_Log_Table extends WP_List_Table {
 	 */
 	public static function status_label( $status ) {
 		$labels = array(
-			'sending'    => __( 'Sending', 'euromail' ),
-			'sent'       => __( 'Sent', 'euromail' ),
-			'queued'     => __( 'Queued', 'euromail' ),
-			'failed'     => __( 'Failed', 'euromail' ),
-			'delivered'  => __( 'Delivered', 'euromail' ),
-			'opened'     => __( 'Opened', 'euromail' ),
-			'clicked'    => __( 'Clicked', 'euromail' ),
-			'bounced'    => __( 'Bounced', 'euromail' ),
-			'complained' => __( 'Complained', 'euromail' ),
+			'sending'    => __( 'Sending', 'euromail-smtp-email-api' ),
+			'sent'       => __( 'Sent', 'euromail-smtp-email-api' ),
+			'queued'     => __( 'Queued', 'euromail-smtp-email-api' ),
+			'failed'     => __( 'Failed', 'euromail-smtp-email-api' ),
+			'delivered'  => __( 'Delivered', 'euromail-smtp-email-api' ),
+			'opened'     => __( 'Opened', 'euromail-smtp-email-api' ),
+			'clicked'    => __( 'Clicked', 'euromail-smtp-email-api' ),
+			'bounced'    => __( 'Bounced', 'euromail-smtp-email-api' ),
+			'complained' => __( 'Complained', 'euromail-smtp-email-api' ),
 		);
 
 		return isset( $labels[ $status ] ) ? $labels[ $status ] : ucfirst( $status );
@@ -168,7 +168,7 @@ class Euromail_Log_Table extends WP_List_Table {
 	 * @return string
 	 */
 	protected function column_subject( $item ) {
-		$subject = '' !== $item['subject'] ? $item['subject'] : __( '(no subject)', 'euromail' );
+		$subject = '' !== $item['subject'] ? $item['subject'] : __( '(no subject)', 'euromail-smtp-email-api' );
 
 		$nonce_action = 'euromail_log_action_' . $item['id'];
 		$actions      = array();
@@ -182,7 +182,7 @@ class Euromail_Log_Table extends WP_List_Table {
 			admin_url( 'admin.php' )
 		);
 
-		$actions['view'] = sprintf( '<a href="%s">%s</a>', esc_url( $view_url ), esc_html__( 'View', 'euromail' ) );
+		$actions['view'] = sprintf( '<a href="%s">%s</a>', esc_url( $view_url ), esc_html__( 'View', 'euromail-smtp-email-api' ) );
 
 		if ( in_array( $item['status'], array( 'failed', 'queued' ), true ) && ! empty( $item['payload'] ) ) {
 			$resend_url = wp_nonce_url(
@@ -197,7 +197,7 @@ class Euromail_Log_Table extends WP_List_Table {
 				$nonce_action
 			);
 
-			$actions['resend'] = sprintf( '<a href="%s">%s</a>', esc_url( $resend_url ), esc_html__( 'Resend', 'euromail' ) );
+			$actions['resend'] = sprintf( '<a href="%s">%s</a>', esc_url( $resend_url ), esc_html__( 'Resend', 'euromail-smtp-email-api' ) );
 		}
 
 		$delete_url = wp_nonce_url(
@@ -215,8 +215,8 @@ class Euromail_Log_Table extends WP_List_Table {
 		$actions['delete'] = sprintf(
 			'<a href="%s" onclick="return confirm(\'%s\');">%s</a>',
 			esc_url( $delete_url ),
-			esc_js( __( 'Delete this log entry? This cannot be undone.', 'euromail' ) ),
-			esc_html__( 'Delete', 'euromail' )
+			esc_js( __( 'Delete this log entry? This cannot be undone.', 'euromail-smtp-email-api' ) ),
+			esc_html__( 'Delete', 'euromail-smtp-email-api' )
 		);
 
 		return esc_html( $subject ) . $this->row_actions( $actions );

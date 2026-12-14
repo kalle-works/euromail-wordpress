@@ -55,7 +55,7 @@ must_be_present "euromail.php"
 must_be_present "uninstall.php"
 must_be_present "readme.txt"
 must_be_present "includes"
-must_be_present "languages/euromail.pot"
+must_be_present "languages/euromail-smtp-email-api.pot"
 
 if [ "$FAILED" -ne 0 ]; then
 	echo "Distributable build contents check FAILED." >&2

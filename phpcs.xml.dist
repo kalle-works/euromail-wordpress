@@ -28,7 +28,7 @@
     <rule ref="WordPress.WP.I18n">
         <properties>
             <property name="text_domain" type="array">
-                <element value="euromail"/>
+                <element value="euromail-smtp-email-api"/>
             </property>
         </properties>
     </rule>
