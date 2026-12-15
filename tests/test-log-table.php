@@ -59,6 +59,22 @@ class Test_Euromail_Log_Table extends WP_UnitTestCase {
 		$this->assertNotNull( Euromail_Logger::get( $to_keep ), 'A row that was not checked must be left alone.' );
 	}
 
+	public function test_bulk_delete_ignores_invalid_ids() {
+		$keep   = $this->insert_row();
+		$remove = $this->insert_row();
+
+		$_REQUEST['action']   = 'delete';
+		$_REQUEST['log']      = array( '-' . $keep, $keep . 'x', array( $keep ), (string) $remove );
+		$_REQUEST['_wpnonce'] = wp_create_nonce( 'bulk-euromail_logs' );
+		$_GET                 = $_REQUEST;
+
+		$table = new Euromail_Log_Table();
+		$table->prepare_items();
+
+		$this->assertNotNull( Euromail_Logger::get( $keep ) );
+		$this->assertNull( Euromail_Logger::get( $remove ) );
+	}
+
 	public function test_no_bulk_action_leaves_all_rows_untouched() {
 		$id = $this->insert_row();
 

@@ -144,7 +144,7 @@ if ( ! class_exists( "Euromail_Plugin" ) ) {
 echo "Euromail_Plugin loaded and active.\n";
 ' --allow-root
 
-ACTIVE=$(wp plugin list --field=status --name=euromail --allow-root 2>/dev/null || true)
+ACTIVE=$(wp plugin list --field=status --name=euromail-smtp-email-api --allow-root 2>/dev/null || true)
 
 if [ "$ACTIVE" != "active" ]; then
 	echo "Plugin did not report as active (status: '${ACTIVE:-<empty>}')." >&2

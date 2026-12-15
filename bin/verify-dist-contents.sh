@@ -31,7 +31,7 @@ must_be_absent ".wp-env-override.json"
 must_be_absent "node_modules"
 must_be_absent ".git"
 must_be_absent ".github"
-must_be_absent "composer.json"
+must_be_present "composer.json"
 must_be_absent "composer.lock"
 must_be_absent "package.json"
 must_be_absent "package-lock.json"
@@ -55,7 +55,7 @@ must_be_present "euromail.php"
 must_be_present "uninstall.php"
 must_be_present "readme.txt"
 must_be_present "includes"
-must_be_present "languages/euromail.pot"
+must_be_present "languages/euromail-smtp-email-api.pot"
 
 if [ "$FAILED" -ne 0 ]; then
 	echo "Distributable build contents check FAILED." >&2

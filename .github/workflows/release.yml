@@ -67,7 +67,7 @@ jobs:
     permissions:
       contents: write
     env:
-      SLUG: euromail
+      SLUG: euromail-smtp-email-api
       VERSION: ${{ needs.release.outputs.version }}
     steps:
       - name: Check required tools are on the runner
