@@ -1287,11 +1287,11 @@ class Euromail_Admin {
 		$messages = array(
 			'deleted'                   => array( 'success', __( 'Log entry deleted.', 'euromail-smtp-email-api' ) ),
 			'resent'                    => array( 'success', __( 'Email resent successfully.', 'euromail-smtp-email-api' ) ),
-			'resend_queued'             => array( 'success', __( 'Resend queued; it will retry automatically if it does not go out immediately.', 'euromail-smtp-email-api' ) ),
-			'resend_failed'             => array( 'error', __( 'Could not resend this email — it has no stored payload to resend.', 'euromail-smtp-email-api' ) ),
+			'resend_queued'             => array( 'success', __( 'Resend queued for another attempt.', 'euromail-smtp-email-api' ) ),
+			'resend_failed'             => array( 'error', __( 'Resend did not complete. Check the log and confirm whether the provider accepted the message.', 'euromail-smtp-email-api' ) ),
 			/* translators: %s: attachment filename */
 			'resend_missing_attachment' => array( 'error', __( 'Could not resend this email — attachment "%s" no longer exists and cannot be resent.', 'euromail-smtp-email-api' ) ),
-			'resend_not_allowed'        => array( 'error', __( 'Could not resend this email — it has already been delivered or is currently in progress.', 'euromail-smtp-email-api' ) ),
+			'resend_not_allowed'        => array( 'error', __( 'Resend is unavailable for accepted, uncertain or in-progress messages.', 'euromail-smtp-email-api' ) ),
 			'refreshed'                 => array( 'success', __( 'Status refreshed from Euromail.', 'euromail-smtp-email-api' ) ),
 			'refresh_not_available'     => array( 'error', __( 'Could not refresh status — this entry was not sent through the Euromail API.', 'euromail-smtp-email-api' ) ),
 			'refresh_failed'            => array( 'error', __( 'Could not refresh status — the Euromail API request failed.', 'euromail-smtp-email-api' ) ),
@@ -1370,9 +1370,8 @@ class Euromail_Admin {
 	 * 0 (a manual resend gets a fresh full retry budget) and processes it
 	 * synchronously so the admin gets an immediate result instead of
 	 * waiting for the next cron tick. Reuses the row's existing idempotency
-	 * key — if the original attempt actually reached the server despite the
-	 * recorded failure, that same-key dedupe prevents a duplicate delivery;
-	 * if it never arrived, the resend proceeds normally.
+	 * key. An API ID means we already have an accepted submission, even
+	 * when later delivery failed. Reusing its key would only retrieve it.
 	 *
 	 * A 'failed' row's stored payload may be redacted (attachment content
 	 * stripped, per euromail_store_body) rather than absent, so any
@@ -1399,7 +1398,7 @@ class Euromail_Admin {
 		// stepping on an in-flight attempt. Only a row that is actually
 		// done failing ('failed') or already waiting for its own retry
 		// ('queued') is a valid resend target.
-		if ( ! in_array( $row['status'], array( 'failed', 'queued' ), true ) ) {
+		if ( ! empty( $row['api_id'] ) || ! in_array( $row['status'], array( 'failed', 'queued' ), true ) ) {
 			return 'resend_not_allowed';
 		}
 
@@ -1420,17 +1419,10 @@ class Euromail_Admin {
 			return 'resend_missing_attachment';
 		}
 
-		Euromail_Logger::update(
-			$id,
-			array(
-				'status'          => 'queued',
-				'attempts'        => 0,
-				'backend'         => 'api' === $row['backend'] ? 'api' : null,
-				'error'           => null,
-				'next_attempt_at' => current_time( 'mysql' ),
-				'payload'         => wp_json_encode( $email ),
-			)
-		);
+		// Cron may have claimed this row while we read its attachment files.
+		if ( ! Euromail_Logger::queue_manual_resend( $row, $email ) ) {
+			return 'resend_not_allowed';
+		}
 
 		Euromail_Queue::process_row( $id );
 

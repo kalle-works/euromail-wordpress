@@ -315,6 +315,12 @@ class Test_Euromail_Admin_Log_Row_Actions extends WP_UnitTestCase {
 		$this->assertSame( 'failed', $row['status'], 'A resend that never had a payload to work with must not touch the row.' );
 	}
 
+	public function test_failed_delivery_with_api_id_is_not_a_new_submission() {
+		$id = $this->insert_row( array( 'api_id' => 'accepted-by-api' ) );
+		$this->assertSame( 'resend_not_allowed', $this->admin->process_log_row_action( 'resend', $id ) );
+		$this->assertSame( 'failed', Euromail_Logger::get( $id )['status'] );
+	}
+
 	public function test_resend_of_an_already_sent_row_is_refused_and_the_row_is_unchanged() {
 		$id           = $this->insert_row(
 			array(

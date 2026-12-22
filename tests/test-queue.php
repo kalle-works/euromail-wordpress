@@ -408,6 +408,16 @@ class Test_Euromail_Queue extends WP_UnitTestCase {
 		$this->assertFalse( $second_claim, 'A second caller must not also claim an already-claimed row.' );
 	}
 
+	public function test_manual_resend_cannot_overwrite_a_cron_claim() {
+		$id  = $this->insert_queued_row();
+		$row = Euromail_Logger::get( $id );
+		$this->assertTrue( Euromail_Logger::claim_for_retry( $id ) );
+		$this->assertFalse( Euromail_Logger::queue_manual_resend( $row, json_decode( $row['payload'], true ) ) );
+		Euromail_Logger::update( $id, array( 'updated_at' => gmdate( 'Y-m-d H:i:s', time() - 10 ) ) );
+		$this->assertFalse( Euromail_Logger::claim_for_retry( $id ) );
+		$this->assertSame( 'sending', Euromail_Logger::get( $id )['status'] );
+	}
+
 	public function test_process_only_picks_up_rows_that_are_due() {
 		$due_id     = $this->insert_queued_row( array( 'next_attempt_at' => gmdate( 'Y-m-d H:i:s', time() - 60 ) ) );
 		$not_due_id = $this->insert_queued_row( array( 'next_attempt_at' => gmdate( 'Y-m-d H:i:s', time() + 3600 ) ) );

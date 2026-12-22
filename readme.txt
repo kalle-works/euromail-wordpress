@@ -54,15 +54,15 @@ If you installed the earlier GitHub ZIP in the `euromail` folder, deactivate it 
 3. Choose a sending backend:
    * **Euromail API** — paste your API key. Use the "Verify key" button to confirm it works before saving.
    * **SMTP** — enter your SMTP host, port, and credentials, or click "Use Euromail SMTP relay" to fill in Euromail's own relay settings automatically.
-4. Optionally enable **Fallback** so the other backend is tried automatically if the primary one fails.
+4. Optionally enable **Fallback** for connection or authentication failures before submission. Enable **Automatic retries** only if you want to store pending mail temporarily. This setting defaults to off, including on upgrade.
 5. Send a test email from **Euromail → Send Test** to confirm everything works end to end.
-6. To receive real-time delivery/open/click/bounce events, set a **Webhook secret** in Settings and paste the webhook URL shown there (plus the same secret) into your Euromail dashboard.
+6. For API delivery updates, add the displayed webhook URL in your EuroMail dashboard. Copy the resulting secret into **Webhook secret** in WordPress.
 
 == Frequently Asked Questions ==
 
 = Does this replace every plugin that sends email? =
 
-It replaces how those emails are *sent*, not how they're composed. Any plugin or theme that calls WordPress's standard `wp_mail()` function — which is nearly all of them — is automatically routed through Euromail. Nothing else needs to change.
+The plugin handles outgoing messages that use the standard WordPress mail function. Your other plugins still create the messages. If a form or store sends through its own provider, check that integration separately.
 
 = What happens if I don't configure anything? =
 
@@ -87,7 +87,7 @@ With Automatic retries enabled, transient failures can be retried by WP-Cron. AP
 == Screenshots ==
 
 1. Settings — choose your backend, configure fallback, and set up webhooks.
-2. Delivery log — every send, its status, and one-click resend.
+2. Delivery log — status filters, search and resend for eligible entries.
 3. Log entry detail — the full event timeline for a single email.
 4. Send Test — confirm your configuration works end to end before relying on it.
 

@@ -189,14 +189,24 @@ class Euromail_Logger {
 	 * rows and knows to back off.
 	 *
 	 * @param int         $id                   Row ID.
-	 * @param string|null $stale_sending_before MySQL datetime; a 'sending' row last touched at or before this may be reclaimed. Defaults to now.
+	 * @param string|null $stale_sending_before MySQL datetime; a 'sending' row last touched at or before this may be reclaimed. Omit to claim only queued rows.
 	 * @return bool True if this call claimed the row.
 	 */
 	public static function claim_for_retry( $id, $stale_sending_before = null ) {
 		global $wpdb;
 
 		if ( null === $stale_sending_before ) {
-			$stale_sending_before = current_time( 'mysql' );
+			return 1 === $wpdb->update(
+				self::table_name(),
+				array(
+					'status'     => 'sending',
+					'updated_at' => current_time( 'mysql' ),
+				),
+				array(
+					'id'     => (int) $id,
+					'status' => 'queued',
+				)
+			);
 		}
 
 		$affected = $wpdb->query(
@@ -209,5 +219,46 @@ class Euromail_Logger {
 		);
 
 		return 1 === $affected;
+	}
+
+	/**
+	 * Reset the budget only if the row is still the one the administrator read.
+	 *
+	 * @param array $row   Snapshot before loading any attachment files.
+	 * @param array $email Complete retry payload.
+	 * @return bool Whether the row was scheduled.
+	 */
+	public static function queue_manual_resend( array $row, array $email ) {
+		global $wpdb;
+
+		if ( ! empty( $row['api_id'] ) || ! in_array( $row['status'], array( 'failed', 'queued' ), true ) ) {
+			return false;
+		}
+
+		$payload = wp_json_encode( $email );
+		if ( false === $payload ) {
+			return false;
+		}
+
+		$now = current_time( 'mysql' );
+		return 1 === $wpdb->update(
+			self::table_name(),
+			array(
+				'status'          => 'queued',
+				'attempts'        => 0,
+				'backend'         => 'api' === $row['backend'] ? 'api' : null,
+				'error'           => null,
+				'updated_at'      => $now,
+				'next_attempt_at' => $now,
+				'payload'         => $payload,
+			),
+			array(
+				'id'         => $row['id'],
+				'status'     => $row['status'],
+				'updated_at' => $row['updated_at'],
+				'attempts'   => $row['attempts'],
+				'api_id'     => null,
+			)
+		);
 	}
 }
