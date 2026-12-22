@@ -1,14 +1,14 @@
 <?php
 /**
- * Plugin Name:       Euromail – SMTP & Email API
+ * Plugin Name:       EuroMail – SMTP, Email Log & Delivery Tracking
  * Plugin URI:        https://euromail.dev
- * Description:       Routes wp_mail() through the euromail.dev transactional email API, with an SMTP fallback and a delivery log.
+ * Description:       Send WordPress and WooCommerce emails via SMTP or the EuroMail API. Check the email log and follow API delivery and bounce events in WordPress.
  * Version:           1.0.0
  * Author:            Kalle
  * Author URI:        https://kalle.works
  * License:           GPL v2 or later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
- * Text Domain:       euromail
+ * Text Domain:       euromail-smtp-email-api
  * Domain Path:       /languages
  * Requires at least: 5.7
  * Requires PHP:      7.4
@@ -77,7 +77,7 @@ function euromail_cron_schedules( $schedules ) {
 	if ( ! isset( $schedules['euromail_minutely'] ) ) {
 		$schedules['euromail_minutely'] = array(
 			'interval' => 60,
-			'display'  => __( 'Every minute (Euromail retry queue)', 'euromail' ),
+			'display'  => __( 'Every minute (Euromail retry queue)', 'euromail-smtp-email-api' ),
 		);
 	}
 

@@ -55,7 +55,7 @@ class Euromail_Site_Health {
 	 */
 	public function register_test( array $tests ) {
 		$tests['async'][ self::SLUG ] = array(
-			'label'             => __( 'Euromail can send email', 'euromail' ),
+			'label'             => __( 'Euromail can send email', 'euromail-smtp-email-api' ),
 			'test'              => self::SLUG,
 			'async_direct_test' => array( $this, 'run_test' ),
 		);
@@ -83,17 +83,17 @@ class Euromail_Site_Health {
 	 */
 	public function run_test() {
 		$result = array(
-			'label'       => __( 'Euromail can send email', 'euromail' ),
+			'label'       => __( 'Euromail can send email', 'euromail-smtp-email-api' ),
 			'status'      => 'good',
 			'badge'       => array(
-				'label' => __( 'Email', 'euromail' ),
+				'label' => __( 'Email', 'euromail-smtp-email-api' ),
 				'color' => 'blue',
 			),
-			'description' => sprintf( '<p>%s</p>', esc_html__( 'Euromail is configured and able to send email.', 'euromail' ) ),
+			'description' => sprintf( '<p>%s</p>', esc_html__( 'Euromail is configured and able to send email.', 'euromail-smtp-email-api' ) ),
 			'actions'     => sprintf(
 				'<p><a href="%s">%s</a></p>',
 				esc_url( admin_url( 'admin.php?page=euromail' ) ),
-				esc_html__( 'Open Euromail settings', 'euromail' )
+				esc_html__( 'Open Euromail settings', 'euromail-smtp-email-api' )
 			),
 			'test'        => self::SLUG,
 		);
@@ -102,8 +102,8 @@ class Euromail_Site_Health {
 			return $this->fail(
 				$result,
 				'recommended',
-				__( 'Euromail is not configured', 'euromail' ),
-				__( 'wp_mail() is not yet routed through Euromail. Add an API key or SMTP settings to start sending through it.', 'euromail' )
+				__( 'Euromail is not configured', 'euromail-smtp-email-api' ),
+				__( 'wp_mail() is not yet routed through Euromail. Add an API key or SMTP settings to start sending through it.', 'euromail-smtp-email-api' )
 			);
 		}
 
@@ -114,11 +114,13 @@ class Euromail_Site_Health {
 				return $this->fail(
 					$result,
 					'critical',
-					__( 'Euromail SMTP settings are incomplete', 'euromail' ),
-					__( 'The SMTP backend is selected, but the host, username, or password is missing.', 'euromail' )
+					__( 'Euromail SMTP settings are incomplete', 'euromail-smtp-email-api' ),
+					__( 'The SMTP backend is selected, but the host, username, or password is missing.', 'euromail-smtp-email-api' )
 				);
 			}
 
+			$result['label']       = __( 'Euromail SMTP settings are complete', 'euromail-smtp-email-api' );
+			$result['description'] = '<p>' . esc_html__( 'Connection and authentication have not been tested. Use Send Test with SMTP to verify your settings.', 'euromail-smtp-email-api' ) . '</p>';
 			return $result;
 		}
 
@@ -126,8 +128,8 @@ class Euromail_Site_Health {
 			return $this->fail(
 				$result,
 				'critical',
-				__( 'Euromail API key is missing', 'euromail' ),
-				__( 'The API backend is selected, but no API key is configured.', 'euromail' )
+				__( 'Euromail API key is missing', 'euromail-smtp-email-api' ),
+				__( 'The API backend is selected, but no API key is configured.', 'euromail-smtp-email-api' )
 			);
 		}
 
@@ -135,8 +137,8 @@ class Euromail_Site_Health {
 			return $this->fail(
 				$result,
 				'critical',
-				__( 'The Euromail SDK is not installed', 'euromail' ),
-				__( 'The API backend is selected, but the euromail/euromail-php library is missing.', 'euromail' )
+				__( 'The Euromail SDK is not installed', 'euromail-smtp-email-api' ),
+				__( 'The API backend is selected, but the euromail/euromail-php library is missing.', 'euromail-smtp-email-api' )
 			);
 		}
 
@@ -166,7 +168,7 @@ class Euromail_Site_Health {
 			return $this->fail(
 				$result,
 				'critical',
-				__( 'Euromail cannot reach the API', 'euromail' ),
+				__( 'Euromail cannot reach the API', 'euromail-smtp-email-api' ),
 				$e->getMessage()
 			);
 		}

@@ -33,6 +33,7 @@ class Euromail_Settings {
 		'euromail_tracking_default'         => false,
 		'euromail_fallback_enabled'         => false,
 		'euromail_log_retention_days'       => 30,
+		'euromail_queue_enabled'            => false,
 		'euromail_store_body'               => false,
 		'euromail_delete_data_on_uninstall' => false,
 		'euromail_smtp_host'                => '',

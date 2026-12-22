@@ -220,6 +220,17 @@ class Test_Euromail_Smtp_Backend extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_lost_data_reply_is_uncertain_and_must_not_replay() {
+		list( $backend ) = $this->make_backend_and_holder( 'SMTP Error: data not accepted. Connection closed.' );
+		try {
+			$backend->send( $this->base_email(), 'idem-key' );
+			$this->fail( 'Expected an SMTP exception.' );
+		} catch ( Euromail_Smtp_Exception $e ) {
+			$this->assertTrue( $e->is_uncertain() );
+			$this->assertFalse( $e->is_retryable() );
+		}
+	}
+
 	public function test_retryable_smtp_failure_is_thrown_as_a_retryable_exception() {
 		list( $backend, $holder ) = $this->make_backend_and_holder( 'SMTP connect() failed. 421 Service not available' );
 

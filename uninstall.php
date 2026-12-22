@@ -20,7 +20,7 @@ global $wpdb;
 
 $wpdb->query( 'DROP TABLE IF EXISTS ' . $wpdb->prefix . 'euromail_log' ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 
-$options = array(
+$euromail_options = array(
 	'euromail_db_version',
 	'euromail_backend',
 	'euromail_api_key',
@@ -32,6 +32,8 @@ $options = array(
 	'euromail_tracking_default',
 	'euromail_fallback_enabled',
 	'euromail_log_retention_days',
+	'euromail_queue_enabled',
+	'euromail_webhook_secret',
 	'euromail_store_body',
 	'euromail_delete_data_on_uninstall',
 	'euromail_smtp_host',
@@ -42,6 +44,6 @@ $options = array(
 	'euromail_smtp_password',
 );
 
-foreach ( $options as $option ) {
-	delete_option( $option );
+foreach ( $euromail_options as $euromail_option ) {
+	delete_option( $euromail_option );
 }

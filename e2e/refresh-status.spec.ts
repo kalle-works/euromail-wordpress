@@ -34,7 +34,7 @@ test( 'the "Refresh status" action ends on a clean ?action=view URL', async ( { 
 	await page.goto( '/wp-admin/admin.php?page=euromail-test' );
 	await page.fill( '#euromail_test_to', 'refresh-target@example.com' );
 	await page.click( 'input[name="euromail_send_test_submit"]' );
-	await expect( page.locator( '.notice-success' ) ).toContainText( 'Test email sent. Log entry #' );
+	await expect( page.locator( '.notice-success' ) ).toContainText( 'Test email sent. The sending service accepted the message.' );
 
 	await page.goto( '/wp-admin/admin.php?page=euromail-log' );
 	await goToFirstRowDetail( page );

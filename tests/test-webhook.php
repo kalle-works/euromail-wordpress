@@ -138,6 +138,18 @@ class Test_Euromail_Webhook_Controller extends WP_UnitTestCase {
 		return $this->server->dispatch( $request );
 	}
 
+
+	public function test_failed_after_acceptance_is_terminal() {
+		update_option( 'euromail_webhook_secret', 'shh' );
+		$id = $this->insert_row( array( 'status' => 'sent' ) );
+		foreach ( array( 'failed', 'sent' ) as $event ) {
+			$body = $this->real_body( $event, 'api-uuid-123' );
+			$this->dispatch( $body, $this->sign( $body, 'shh' ), $event );
+			$this->assertSame( 'failed', Euromail_Logger::get( $id )['status'] );
+		}
+		$this->assertSame( 'delivered', Euromail_Status_Promoter::promote( 'delivered', 'failed' ) );
+	}
+
 	public function test_valid_signature_appends_event_and_promotes_status() {
 		update_option( 'euromail_webhook_secret', 'shh' );
 

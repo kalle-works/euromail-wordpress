@@ -90,9 +90,11 @@ class Test_Euromail_Mailer extends WP_UnitTestCase {
 	public function set_up() {
 		parent::set_up();
 		$this->mailer = new Euromail_Mailer();
+		update_option( 'euromail_queue_enabled', '1' );
 	}
 
 	public function tear_down() {
+		delete_option( 'euromail_queue_enabled' );
 		delete_option( 'euromail_api_key' );
 		delete_option( 'euromail_store_body' );
 		delete_option( 'euromail_backend' );
@@ -610,7 +612,7 @@ class Test_Euromail_Mailer extends WP_UnitTestCase {
 
 		$result = wp_mail( 'recipient@example.com', 'Hello', 'Body text' );
 
-		$this->assertTrue( $result, 'Fallback must be tried on ANY primary failure, retryable or permanent, not only permanent ones.' );
+		$this->assertTrue( $result, 'A known pre-submission failure permits fallback.' );
 
 		$row = $this->latest_log_row();
 		$this->assertSame( 'sent', $row['status'] );
@@ -638,5 +640,85 @@ class Test_Euromail_Mailer extends WP_UnitTestCase {
 			$row['status'],
 			'The overall attempt is retryable if ANY backend in the chain was retryable, not only the last one tried — a permanent fallback must not override a retryable primary.'
 		);
+	}
+
+	public function test_preserves_an_earlier_mail_decision_without_logging_or_sending() {
+		update_option( 'euromail_api_key', 'test' );
+		foreach ( array( true, false ) as $decision ) {
+			$this->assertSame( $decision, $this->mailer->pre_wp_mail( $decision, $this->base_atts() ) );
+		}
+		$this->assertNull( $this->latest_log_row() );
+	}
+
+	public function test_metadata_only_never_persists_content_even_while_sending() {
+		delete_option( 'euromail_queue_enabled' );
+		update_option( 'euromail_api_key', 'test' );
+		$probe = new class() {
+			public $during;
+
+			public function send( $email, $key ) {
+				global $wpdb;
+				$this->during = $wpdb->get_row( 'SELECT * FROM ' . Euromail_Logger::table_name() . ' ORDER BY id DESC LIMIT 1', ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+				throw new Euromail_Smtp_Exception( 'temporarily unavailable', true );
+			}
+		};
+		add_filter(
+			'euromail_backends',
+			function () use ( $probe ) {
+				return array( 'smtp' => $probe );
+			}
+		);
+		$this->assertFalse( wp_mail( 'recipient@example.com', 'Test', 'Private', '', array( $this->make_temp_file( 'private bytes' ) ) ) );
+		$this->assertNull( $probe->during['payload'] );
+		$row = $this->latest_log_row();
+		$this->assertSame( 'failed', $row['status'] );
+		$this->assertNull( $row['payload'] );
+	}
+
+	public function test_timeout_pins_retry_to_api_even_after_settings_change() {
+		update_option( 'euromail_api_key', 'test' );
+		add_filter(
+			'euromail_backends',
+			function () {
+				return array(
+					'api'  => Euromail_Test_Fake_Backend::failing( new RuntimeException( 'lost reply' ) ),
+					'smtp' => Euromail_Test_Fake_Backend::succeeding( 'duplicate' ),
+				);
+			}
+		);
+		$this->assertFalse( wp_mail( 'recipient@example.com', 'Timeout', 'Body' ) );
+		$row = $this->latest_log_row();
+		$this->assertSame( 'queued', $row['status'] );
+		$this->assertSame( 'api', $row['backend'] );
+		remove_all_filters( 'euromail_backends' );
+		add_filter(
+			'euromail_backends',
+			function () {
+				return array( 'smtp' => Euromail_Test_Fake_Backend::succeeding( 'duplicate' ) );
+			}
+		);
+		Euromail_Queue::process_row( $row['id'] );
+		$retry = Euromail_Logger::get( $row['id'] );
+		$this->assertSame( 'queued', $retry['status'] );
+		$this->assertSame( 'api', $retry['backend'] );
+		$this->assertSame( $row['idempotency_key'], $retry['idempotency_key'] );
+	}
+
+	public function test_ambiguous_smtp_failure_stops_fallback_and_retries() {
+		update_option( 'euromail_api_key', 'test' );
+		add_filter(
+			'euromail_backends',
+			function () {
+				return array(
+					'smtp' => Euromail_Test_Fake_Backend::failing( new Euromail_Smtp_Exception( 'lost reply', false, true ) ),
+					'api'  => Euromail_Test_Fake_Backend::succeeding( 'duplicate' ),
+				);
+			}
+		);
+		$this->assertFalse( wp_mail( 'recipient@example.com', 'Unknown', 'Body' ) );
+		$row = $this->latest_log_row();
+		$this->assertSame( 'unknown', $row['status'] );
+		$this->assertNull( $row['payload'] );
+		$this->assertNull( $row['next_attempt_at'] );
 	}
 }

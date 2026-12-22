@@ -21,7 +21,7 @@ class Euromail_Retention {
 	 *
 	 * @var array
 	 */
-	const TERMINAL_STATUSES = array( 'sent', 'failed', 'delivered', 'bounced', 'complained' );
+	const TERMINAL_STATUSES = array( 'sent', 'failed', 'unknown', 'opened', 'clicked', 'delivered', 'bounced', 'complained' );
 
 	/**
 	 * Delete terminal-status log rows older than the configured retention

@@ -88,6 +88,22 @@ class Test_Euromail_Admin_Settings_Save extends WP_UnitTestCase {
 		ob_end_clean();
 	}
 
+
+	public function test_secrets_are_write_only_and_can_be_cleared() {
+		foreach ( array( 'api_key', 'smtp_password', 'webhook_secret' ) as $key ) {
+			$name = 'euromail_' . $key;
+			$this->submit_settings( array( $name => 'private-test-value' ) );
+			$this->submit_settings( array( $name => '' ) );
+			$this->assertSame( 'private-test-value', get_option( $name ) );
+			$_POST = array();
+			ob_start();
+			$this->admin->render_settings_page();
+			$this->assertStringNotContainsString( 'private-test-value', ob_get_clean() );
+			$this->submit_settings( array( 'euromail_clear_' . $key => '1' ) );
+			$this->assertFalse( get_option( $name ) );
+		}
+	}
+
 	public function test_force_from_with_invalid_email_is_rejected_without_enabling() {
 		$this->submit_settings(
 			array(
@@ -297,6 +313,12 @@ class Test_Euromail_Admin_Log_Row_Actions extends WP_UnitTestCase {
 
 		$row = Euromail_Logger::get( $id );
 		$this->assertSame( 'failed', $row['status'], 'A resend that never had a payload to work with must not touch the row.' );
+	}
+
+	public function test_failed_delivery_with_api_id_is_not_a_new_submission() {
+		$id = $this->insert_row( array( 'api_id' => 'accepted-by-api' ) );
+		$this->assertSame( 'resend_not_allowed', $this->admin->process_log_row_action( 'resend', $id ) );
+		$this->assertSame( 'failed', Euromail_Logger::get( $id )['status'] );
 	}
 
 	public function test_resend_of_an_already_sent_row_is_refused_and_the_row_is_unchanged() {
@@ -582,8 +604,8 @@ class Test_Euromail_Admin_Refresh_Status extends WP_UnitTestCase {
 							'delivered',
 							array(
 								array(
-									'type'      => 'delivered',
-									'timestamp' => '2026-01-01T00:00:00Z',
+									'event_type' => 'delivered',
+									'created_at' => '2026-01-01T00:00:00Z',
 								),
 							)
 						)
@@ -774,5 +796,76 @@ class Test_Euromail_Admin_Log_Page_Actions_Wiring extends WP_UnitTestCase {
 			has_action( "load-{$admin->log_page_hook}", array( $admin, 'maybe_handle_log_page_actions' ) ),
 			'maybe_handle_log_page_actions() must be wired to load-{hook}, which runs before admin-header.php sends any output.'
 		);
+	}
+}
+
+class Test_Euromail_Admin_Test_Send extends WP_UnitTestCase {
+
+	public function set_up() {
+		parent::set_up();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		update_option( 'euromail_backend', 'api' );
+		update_option( 'euromail_api_key', 'em_live_test' );
+		delete_option( 'euromail_smtp_host' );
+		$_POST = array(
+			'euromail_send_test_nonce'  => wp_create_nonce( 'euromail_send_test' ),
+			'euromail_send_test_submit' => 'Send',
+			'euromail_test_to'          => 'recipient@example.com',
+		);
+	}
+
+	public function tear_down() {
+		$_POST = array();
+		parent::tear_down();
+	}
+
+	private function render_test() {
+		$admin = new Euromail_Admin();
+		ob_start();
+		$admin->render_send_test_page();
+		return ob_get_clean();
+	}
+
+	public function test_unavailable_override_never_uses_another_transport() {
+		$_POST['euromail_test_backend'] = 'smtp';
+		$before                         = did_filter( 'wp_mail' );
+		$html                           = $this->render_test();
+		$this->assertStringContainsString( 'not configured', $html );
+		$this->assertSame( $before, did_filter( 'wp_mail' ) );
+	}
+
+	public function test_unconfigured_test_does_not_send_through_core() {
+		delete_option( 'euromail_api_key' );
+		$before = did_filter( 'wp_mail' );
+		$html   = $this->render_test();
+		$this->assertStringContainsString( 'Open settings', $html );
+		$this->assertSame( $before, did_filter( 'wp_mail' ) );
+	}
+
+	public function test_missing_test_row_never_links_to_an_old_send() {
+		Euromail_Logger::create(
+			array(
+				'mail_to' => 'recipient@example.com',
+				'subject' => 'Euromail test email',
+				'status'  => 'sent',
+			)
+		);
+		// Simulate a successful handoff with no matching log row.
+		add_filter(
+			'euromail_backends',
+			static function () {
+				return array( 'api' => new Euromail_Test_Capturing_Backend( 'fake' ) );
+			}
+		);
+		add_filter(
+			'wp_mail',
+			static function ( $atts ) {
+				$atts['subject'] = 'Different subject';
+				return $atts;
+			}
+		);
+		$html = $this->render_test();
+		$this->assertStringNotContainsString( 'Log entry #', $html );
+		$this->assertStringContainsString( 'No matching Euromail log entry', $html );
 	}
 }

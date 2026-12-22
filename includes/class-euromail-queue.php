@@ -76,14 +76,30 @@ class Euromail_Queue {
 
 		$email = ! empty( $row['payload'] ) ? json_decode( $row['payload'], true ) : null;
 
+		if ( 'smtp' === $row['backend'] ) {
+			$error = __( 'SMTP acceptance is unknown. Check the relay log before resending.', 'euromail-smtp-email-api' );
+			Euromail_Mailer::finalize_log(
+				$id,
+				'unknown',
+				(array) $email,
+				array(
+					'error'           => $error,
+					'next_attempt_at' => null,
+				)
+			);
+			do_action( 'wp_mail_failed', new WP_Error( 'euromail_send_failed', $error ) );
+			return;
+		}
+
 		if ( ! is_array( $email ) ) {
-			$error = __( 'Euromail: could not retry — the stored payload is missing or unreadable.', 'euromail' );
+			$error = __( 'Euromail: could not retry — the stored payload is missing or unreadable.', 'euromail-smtp-email-api' );
 
 			Euromail_Logger::update(
 				$id,
 				array(
-					'status' => 'failed',
-					'error'  => $error,
+					'status'  => 'failed',
+					'payload' => null,
+					'error'   => $error,
 				)
 			);
 
@@ -93,7 +109,7 @@ class Euromail_Queue {
 
 		$attempts = (int) $row['attempts'] + 1;
 		$mailer   = new Euromail_Mailer();
-		$result   = $mailer->attempt_send( $email, $row['idempotency_key'] );
+		$result   = $mailer->attempt_send( $email, $row['idempotency_key'], $id, 'api' === $row['backend'] ? 'api' : '' );
 
 		if ( $result['success'] ) {
 			Euromail_Mailer::finalize_log(
@@ -119,6 +135,7 @@ class Euromail_Queue {
 				$id,
 				array(
 					'status'          => 'queued',
+					'backend'         => $result['backend'],
 					'attempts'        => $attempts,
 					'error'           => $result['error'],
 					'next_attempt_at' => self::next_attempt_at( $attempts, $result['retry_after'] ),
@@ -129,7 +146,7 @@ class Euromail_Queue {
 
 		Euromail_Mailer::finalize_log(
 			$id,
-			'failed',
+			$result['uncertain'] ? 'unknown' : 'failed',
 			$email,
 			array(
 				'attempts'        => $attempts,

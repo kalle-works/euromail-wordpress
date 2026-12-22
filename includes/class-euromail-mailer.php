@@ -18,11 +18,15 @@ class Euromail_Mailer {
 	/**
 	 * `pre_wp_mail` filter callback.
 	 *
-	 * @param mixed $null Short-circuit value, always null on the way in.
+	 * @param mixed $null Result from earlier filters, or null to continue.
 	 * @param array $atts wp_mail() arguments: to, subject, message, headers, attachments.
 	 * @return mixed True on success, false on failure, or null to let core wp_mail() proceed.
 	 */
 	public function pre_wp_mail( $null, array $atts ) { // phpcs:ignore Universal.NamingConventions.NoReservedKeywordParameterNames.nullFound -- matches the pre_wp_mail filter's own parameter name in WordPress core.
+		if ( null !== $null ) {
+			return $null;
+		}
+
 		if ( ! Euromail_Settings::is_configured() ) {
 			// Never break an unconfigured site: let core wp_mail() proceed.
 			return null;
@@ -46,25 +50,20 @@ class Euromail_Mailer {
 
 		$idempotency_key = wp_generate_uuid4();
 
-		// Stored WITH attachment content while the row is non-terminal
-		// (sending/queued): a later retry needs the actual bytes, since the
-		// original request's temp attachment files are typically gone by
-		// then. Content is stripped (or the whole payload nulled, per
-		// euromail_store_body) once the row reaches a terminal state —
-		// 'sent' or 'failed' alike, so a failure never keeps message
-		// content around that the setting promised not to store.
-		$log_id = Euromail_Logger::create(
+		// Never write a message or attachment to the database for a metadata-only send.
+		$payload = Euromail_Settings::get( 'euromail_queue_enabled' ) ? wp_json_encode( $email ) : null;
+		$log_id  = Euromail_Logger::create(
 			array(
 				'status'          => 'sending',
 				'idempotency_key' => $idempotency_key,
 				'mail_from'       => $email['from'],
 				'mail_to'         => implode( ', ', $email['to'] ),
 				'subject'         => $email['subject'],
-				'payload'         => wp_json_encode( $email ),
+				'payload'         => $payload,
 			)
 		);
 
-		$result = $this->attempt_send( $email, $idempotency_key );
+		$result = $this->attempt_send( $email, $idempotency_key, $log_id );
 
 		if ( $result['success'] ) {
 			self::finalize_log(
@@ -84,11 +83,12 @@ class Euromail_Mailer {
 			return true;
 		}
 
-		if ( $result['retryable'] && Euromail_Queue::MAX_ATTEMPTS > 1 ) {
+		if ( $payload && $log_id && $result['retryable'] && Euromail_Queue::MAX_ATTEMPTS > 1 ) {
 			$this->update_log(
 				$log_id,
 				array(
 					'status'          => 'queued',
+					'backend'         => $result['backend'],
 					'error'           => $result['error'],
 					'attempts'        => 1,
 					'next_attempt_at' => Euromail_Queue::next_attempt_at( 1, $result['retry_after'] ),
@@ -97,7 +97,7 @@ class Euromail_Mailer {
 		} else {
 			self::finalize_log(
 				$log_id,
-				'failed',
+				$result['uncertain'] ? 'unknown' : 'failed',
 				$email,
 				array(
 					'error'    => $result['error'],
@@ -112,22 +112,28 @@ class Euromail_Mailer {
 	}
 
 	/**
-	 * Try every backend in the configured chain, in order, for one
+	 * Attempt a send, switching transports only before possible acceptance of one
 	 * canonical email. Shared by the initial pre_wp_mail() attempt and by
 	 * Euromail_Queue's retries, so both go through identical backend
 	 * selection and error classification.
 	 *
 	 * @param array  $email           Canonical email array.
 	 * @param string $idempotency_key Idempotency key (reused as-is across retries).
-	 * @return array{success: bool, backend: string|null, message_id: string|null, retryable: bool, error: string, retry_after: int|null}
+	 * @param int    $log_id          Current row, if logging succeeded.
+	 * @param string $pinned          Retry only on this transport after a lost response.
+	 * @return array{success: bool, backend: string|null, message_id: string|null, retryable: bool, error: string, retry_after: int|null, uncertain: bool}
 	 */
-	public function attempt_send( array $email, $idempotency_key ) {
+	public function attempt_send( array $email, $idempotency_key, $log_id = 0, $pinned = '' ) {
 		$backends = $this->get_backends();
+		if ( $pinned ) {
+			$backends = array_intersect_key( $backends, array( $pinned => true ) );
+		}
 
 		if ( empty( $backends ) ) {
 			return array(
 				'success'     => false,
-				'backend'     => null,
+				'backend'     => $pinned ? $pinned : null,
+				'uncertain'   => (bool) $pinned,
 				'message_id'  => null,
 				'api_id'      => null,
 				'retryable'   => true,
@@ -140,12 +146,21 @@ class Euromail_Mailer {
 		$any_retryable = false;
 		$retry_after   = null;
 
+		$uncertain = (bool) $pinned;
 		foreach ( $backends as $name => $backend ) {
+			// A crash after SMTP DATA must not result in a blind replay by cron.
+			if ( $log_id && in_array( $name, array( 'api', 'smtp' ), true ) &&
+				! Euromail_Logger::update( $log_id, array( 'backend' => $name ) ) ) {
+				$last_error    = __( 'Unable to record the sending method.', 'euromail-smtp-email-api' );
+				$any_retryable = true;
+				break;
+			}
 			try {
 				$result = $backend->send( $email, $idempotency_key );
 
 				return array(
 					'success'     => true,
+					'uncertain'   => false,
 					'backend'     => $name,
 					'message_id'  => isset( $result['message_id'] ) ? $result['message_id'] : null,
 					// Only the API backend's SentEmail carries a distinct
@@ -161,24 +176,40 @@ class Euromail_Mailer {
 				// wp_mail() must never fatal because of it.
 				$last_error = sprintf( '%s: %s %s', $name, $e->getCode(), $e->getMessage() );
 
-				// The chain is retryable overall if ANY attempt was, not
-				// just the last one tried: a retryable primary followed by
-				// a permanent fallback must still schedule a retry — the
-				// fallback's permanent failure doesn't undo the fact that
-				// trying again might reach the primary.
-				if ( self::is_retryable_exception( $e ) ) {
-					$any_retryable = true;
-
-					if ( null === $retry_after ) {
-						$retry_after = self::retry_after_from_exception( $e );
+				// Only a known pre-submission failure permits switching providers.
+				// API replays must use the same idempotency key and API transport.
+				$retryable = self::is_retryable_exception( $e );
+				if ( $e instanceof Euromail_Smtp_Exception ) {
+					if ( $e->is_uncertain() ) {
+						$uncertain     = true;
+						$any_retryable = false;
+						break;
 					}
+				} elseif ( 'smtp' === $name ) {
+					$uncertain     = true;
+					$any_retryable = false;
+					break;
+				} elseif ( 'api' === $name ) {
+					$code = $e instanceof EuroMail\Exceptions\EuroMailException ? $e->getStatusCode() : null;
+					if ( 401 !== $code ) {
+						$uncertain     = $uncertain || ! $code || $code >= 500 || $code < 400 || 408 === $code;
+						$pinned        = $uncertain ? 'api' : '';
+						$any_retryable = $retryable;
+						$retry_after   = self::retry_after_from_exception( $e );
+						break;
+					}
+				}
+				if ( $retryable ) {
+					$any_retryable = true;
+					$retry_after   = self::retry_after_from_exception( $e );
 				}
 			}
 		}
 
 		return array(
 			'success'     => false,
-			'backend'     => null,
+			'backend'     => $pinned ? $pinned : null,
+			'uncertain'   => $uncertain,
 			'message_id'  => null,
 			'api_id'      => null,
 			'retryable'   => $any_retryable,
@@ -202,9 +233,7 @@ class Euromail_Mailer {
 			return $e->is_retryable();
 		}
 
-		// Unknown Throwable: default to retryable. A spurious retry costs
-		// little (idempotency prevents a duplicate send); silently giving
-		// up on a genuinely transient error does not.
+		// The caller handles ambiguous SMTP outcomes separately.
 		return true;
 	}
 
@@ -308,6 +337,11 @@ class Euromail_Mailer {
 				'attempts'        => 1,
 			)
 		);
+	}
+
+	/** Whether the selected chain can handle a test without falling back to core. */
+	public function has_backends() {
+		return ! empty( $this->get_backends() );
 	}
 
 	/**

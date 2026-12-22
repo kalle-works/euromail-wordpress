@@ -66,7 +66,7 @@ class Euromail_Webhook_Controller {
 
 		if ( '' === $secret ) {
 			return new WP_REST_Response(
-				array( 'message' => __( 'Euromail: no webhook secret configured.', 'euromail' ) ),
+				array( 'message' => __( 'Euromail: no webhook secret configured.', 'euromail-smtp-email-api' ) ),
 				501
 			);
 		}
@@ -85,7 +85,7 @@ class Euromail_Webhook_Controller {
 			// it, so this is a server misconfiguration the sender should
 			// retry, not a rejected/untrusted request.
 			return new WP_REST_Response(
-				array( 'message' => __( 'Euromail: the Euromail SDK is not installed; cannot verify webhook signatures.', 'euromail' ) ),
+				array( 'message' => __( 'Euromail: the Euromail SDK is not installed; cannot verify webhook signatures.', 'euromail-smtp-email-api' ) ),
 				503
 			);
 		}
@@ -95,7 +95,7 @@ class Euromail_Webhook_Controller {
 
 		if ( '' === $signature || ! EuroMail\Webhooks\WebhookSignature::verify( $body, $signature, $secret, 300 ) ) {
 			return new WP_REST_Response(
-				array( 'message' => __( 'Euromail: invalid webhook signature.', 'euromail' ) ),
+				array( 'message' => __( 'Euromail: invalid webhook signature.', 'euromail-smtp-email-api' ) ),
 				401
 			);
 		}
@@ -132,7 +132,7 @@ class Euromail_Webhook_Controller {
 
 		if ( ! $this->apply_event_with_lock( (int) $row['id'], $event_type, $payload ) ) {
 			return new WP_REST_Response(
-				array( 'message' => __( 'Euromail: could not acquire a lock on this log row; please retry.', 'euromail' ) ),
+				array( 'message' => __( 'Euromail: could not acquire a lock on this log row; please retry.', 'euromail-smtp-email-api' ) ),
 				503
 			);
 		}
@@ -159,7 +159,7 @@ class Euromail_Webhook_Controller {
 
 		if ( null !== $signed_at && ( time() - $signed_at ) < self::UNMATCHED_RETRY_WINDOW ) {
 			return new WP_REST_Response(
-				array( 'message' => __( 'Euromail: no matching log row yet; please retry.', 'euromail' ) ),
+				array( 'message' => __( 'Euromail: no matching log row yet; please retry.', 'euromail-smtp-email-api' ) ),
 				503
 			);
 		}

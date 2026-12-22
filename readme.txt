@@ -1,38 +1,44 @@
-=== Euromail – SMTP & Email API ===
-Contributors: kalle
-Tags: smtp, email, transactional email, email log, email delivery
+=== EuroMail – SMTP, Email Log & Delivery Tracking ===
+Contributors: lamminpaa
+Tags: smtp, email log, woocommerce, email delivery, transactional email
 Requires at least: 5.7
-Tested up to: 7.0
+Tested up to: 7.2
 Requires PHP: 7.4
 Stable tag: 1.0.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Routes wp_mail() through the euromail.dev transactional email API, with an SMTP fallback, a delivery log, and webhook-driven delivery tracking.
+Send WordPress and WooCommerce emails via SMTP or the EuroMail API. Check the email log and follow API delivery and bounce events in WordPress.
 
 == Description ==
 
-Euromail replaces WordPress's default mail sending with the [euromail.dev](https://euromail.dev) transactional email API, an EU-hosted provider — no server-side sendmail, no unauthenticated PHP mail() calls landing in spam. Every email your site already sends through `wp_mail()` (order confirmations, password resets, comment notifications, contact form submissions, anything) goes out through Euromail automatically, with no code changes required in the plugins that call `wp_mail()`.
+Euromail sends WordPress email through the [euromail.dev](https://euromail.dev/) API or an SMTP server of your choice. It works with plugins that call `wp_mail()`, including WooCommerce order notifications, contact forms and password resets.
 
 **API sending, with an SMTP fallback**
 
-Send through the Euromail API for the best deliverability, or through plain SMTP (including Euromail's own SMTP relay) if you prefer. Turn on automatic fallback and the plugin retries through the other backend if the primary one fails, so a transient API or SMTP outage doesn't mean a lost password-reset email.
+Select a primary method and optionally a backup. The plugin can switch before sending, for example when SMTP authentication fails. It will not switch to SMTP after an API timeout. Check the provider log before resending a message marked Acceptance unknown.
 
-**A real delivery log**
+**Delivery log**
 
-Every send is recorded: recipient, subject, backend used, status, and (optionally) the message body itself. Failed sends are retried automatically on a schedule you don't have to think about, and can be resent manually from the log with one click.
+The log shows the recipient, subject, sending method and status. Sent means the sending service accepted the message. Enable automatic retries to queue temporary failures. Manual resend requires a stored message body and access to any original attachment files.
 
 **Delivery tracking via webhooks**
 
-Configure a webhook secret and Euromail will push delivery, open, click, bounce, and complaint events straight into your site's log in real time — cryptographically signed, so a spoofed request can never fake a status change.
+For API sends, connect a signed webhook to see delivery, failure, open, click, bounce and complaint events. For SMTP, check the relay log for delivery information.
 
 **Site Health integration**
 
-A dedicated Site Health check confirms Euromail is configured and able to send, so a broken API key or an incomplete SMTP configuration shows up where WordPress administrators already look for site problems.
+Site Health checks the API connection or checks that SMTP settings are complete. Use Send Test to verify SMTP delivery to an address you control.
 
 **Privacy-conscious by default**
 
-Message bodies are optional to store, retention is configurable, and a single setting removes all Euromail data — including the delivery log — when the plugin is uninstalled.
+Choose how long to keep log entries and whether to retain message bodies after sending. You can also remove the log and settings on uninstall.
+
+= External services =
+
+The optional [Euromail service](https://euromail.dev/) is operated by kalle.works Oy. When configured for API sending or fallback, it receives the sender and recipient addresses, subject, body, headers, attachments and delivery options when sending. The plugin also contacts the API for key verification, domain information and message status. API calls use your configured API key. If enabled, tracking can record opens and clicks. See the [terms of service](https://euromail.dev/legal/terms-of-service/) and [privacy policy](https://euromail.dev/legal/privacy-policy/).
+
+With SMTP, the selected server receives the message and any configured authentication details. You can use another SMTP provider without a Euromail account. Check your provider's terms and privacy policy before enabling it.
 
 = Requirements =
 
@@ -41,20 +47,22 @@ Message bodies are optional to store, retention is configurable, and a single se
 
 == Installation ==
 
-1. Install and activate the plugin through the WordPress admin, or upload the `euromail` folder to `/wp-content/plugins/` and activate it from the Plugins screen.
+If you installed the earlier GitHub ZIP in the `euromail` folder, deactivate it before activating the directory version. Keep your settings and log by leaving data removal on uninstall disabled.
+
+1. Install and activate the plugin through the WordPress admin, or upload the `euromail-smtp-email-api` folder to `/wp-content/plugins/` and activate it from the Plugins screen.
 2. Go to **Euromail → Settings**.
 3. Choose a sending backend:
    * **Euromail API** — paste your API key. Use the "Verify key" button to confirm it works before saving.
    * **SMTP** — enter your SMTP host, port, and credentials, or click "Use Euromail SMTP relay" to fill in Euromail's own relay settings automatically.
-4. Optionally enable **Fallback** so the other backend is tried automatically if the primary one fails.
+4. Optionally enable **Fallback** for connection or authentication failures before submission. Enable **Automatic retries** only if you want to store pending mail temporarily. This setting defaults to off, including on upgrade.
 5. Send a test email from **Euromail → Send Test** to confirm everything works end to end.
-6. To receive real-time delivery/open/click/bounce events, set a **Webhook secret** in Settings and paste the webhook URL shown there (plus the same secret) into your Euromail dashboard.
+6. For API delivery updates, add the displayed webhook URL in your EuroMail dashboard. Copy the resulting secret into **Webhook secret** in WordPress.
 
 == Frequently Asked Questions ==
 
 = Does this replace every plugin that sends email? =
 
-It replaces how those emails are *sent*, not how they're composed. Any plugin or theme that calls WordPress's standard `wp_mail()` function — which is nearly all of them — is automatically routed through Euromail. Nothing else needs to change.
+The plugin handles outgoing messages that use the standard WordPress mail function. Your other plugins still create the messages. If a form or store sends through its own provider, check that integration separately.
 
 = What happens if I don't configure anything? =
 
@@ -66,7 +74,7 @@ Any SMTP server: host, port, encryption (STARTTLS, SSL/TLS, or none), and option
 
 = Is my message content stored, and where? =
 
-Only if you turn on "Store message body" in Settings, and only until the send reaches a final state (sent or failed) — successful sends have attachment content stripped from what's kept. You control the log retention period, and can delete all stored data (settings and log rows) on uninstall with a single checkbox. Euromail itself (euromail.dev) is EU-hosted; when you send through its API, message content is transmitted to and briefly handled by that service the same way it would be by any transactional email provider — see euromail.dev's own privacy documentation for how it processes and retains data on its side. This plugin does not send anything to Euromail when you use the SMTP-only backend against a non-Euromail server.
+With both Automatic retries and Store message body off, new sends log metadata only. Automatic retries temporarily store message bodies and attachments in the WordPress database until the attempt finishes. Turning retries off does not cancel pending mail. Store message body keeps the body after sending for manual resend. Attachment contents are removed after processing. Log retention also covers opened and clicked messages.
 
 = Can I see whether an email was actually delivered, opened, or clicked? =
 
@@ -74,19 +82,19 @@ Yes, if you're sending through the Euromail API and have configured a webhook se
 
 = What happens to a failed send? =
 
-It's queued for an automatic retry, with backoff between attempts. You can also see it immediately in the delivery log and resend it manually at any time.
+With Automatic retries enabled, transient failures can be retried by WP-Cron. API retries reuse the original idempotency key. SMTP does not provide equivalent protection. An uncertain SMTP outcome stops automatic retries. Check the relay log before resending.
 
 == Screenshots ==
 
 1. Settings — choose your backend, configure fallback, and set up webhooks.
-2. Delivery log — every send, its status, and one-click resend.
+2. Delivery log — status filters, search and resend for eligible entries.
 3. Log entry detail — the full event timeline for a single email.
 4. Send Test — confirm your configuration works end to end before relying on it.
 
 == Changelog ==
 
 = 1.0.0 =
-* See CHANGELOG.md for the full list of changes in this release.
+* Added API and SMTP sending, the delivery log and webhook updates.
 
 = 0.1.0 =
 * Initial release: API and SMTP sending with automatic fallback, a delivery log with retry and resend, webhook-driven delivery tracking, a Site Health check, and a domains status page.

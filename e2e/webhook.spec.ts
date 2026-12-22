@@ -53,7 +53,7 @@ test( 'a correctly signed delivered webhook updates the log status and events ti
 	await page.fill( '#euromail_test_to', 'recipient@example.com' );
 	await page.click( 'input[name="euromail_send_test_submit"]' );
 
-	await expect( page.locator( '.notice-success' ) ).toContainText( 'Test email sent. Log entry #' );
+	await expect( page.locator( '.notice-success' ) ).toContainText( 'Test email sent. The sending service accepted the message.' );
 
 	// Read the api_id back off the log row's own detail page.
 	await page.goto( '/wp-admin/admin.php?page=euromail-log' );
@@ -111,7 +111,7 @@ test( 'a badly signed webhook is rejected and never changes the log', async ( { 
 	await page.goto( '/wp-admin/admin.php?page=euromail-test' );
 	await page.fill( '#euromail_test_to', 'recipient2@example.com' );
 	await page.click( 'input[name="euromail_send_test_submit"]' );
-	await expect( page.locator( '.notice-success' ) ).toContainText( 'Test email sent. Log entry #' );
+	await expect( page.locator( '.notice-success' ) ).toContainText( 'Test email sent. The sending service accepted the message.' );
 
 	await page.goto( '/wp-admin/admin.php?page=euromail-log' );
 	await expect( page.locator( '.wp-list-table tbody tr' ).first() ).toContainText( 'Sent' );
