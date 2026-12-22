@@ -34,7 +34,7 @@ test( 'the Send Test page delivers through the mock API with the expected payloa
 	expect( typeof last.body.idempotency_key ).toBe( 'string' );
 	expect( last.headers.authorization ).toBe( 'Bearer em_live_e2etest' );
 	const entry = page.locator( '.notice-success a' );
-	await expect( entry ).toHaveText( /^Log entry #\d+$/ );
+	await expect( entry ).toHaveAccessibleName( /^Log entry #\d+$/ );
 	await entry.click();
 	await expect( page.locator( '.form-table' ) ).toContainText( last.body.subject );
 	await expect( page.locator( '.form-table' ) ).toContainText( last.body.idempotency_key );
