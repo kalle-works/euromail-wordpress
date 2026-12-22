@@ -59,7 +59,7 @@ class Euromail_Queue {
 	 * Attempt a single retry.
 	 *
 	 * @param int         $id                   Log row ID.
-	 * @param string|null $stale_sending_before MySQL datetime; a 'sending' row last touched at or before this may be reclaimed. Defaults to now — safe for a direct call (e.g. an admin resend) outside a process() batch.
+	 * @param string|null $stale_sending_before MySQL datetime; a 'sending' row last touched at or before this may be reclaimed. Omit for direct processing of a queued row.
 	 */
 	public static function process_row( $id, $stale_sending_before = null ) {
 		if ( ! Euromail_Logger::claim_for_retry( $id, $stale_sending_before ) ) {
@@ -68,16 +68,41 @@ class Euromail_Queue {
 			return;
 		}
 
+		self::process_claimed( $id );
+	}
+
+	/**
+	 * Finish an atomic cron or manual claim. One-off attempts use memory only.
+	 *
+	 * @param int        $id Log ID.
+	 * @param array|null $email In-memory manual message.
+	 * @param bool       $allow_retry Whether another attempt may be scheduled.
+	 */
+	public static function process_claimed( $id, $email = null, $allow_retry = true ) {
 		$row = Euromail_Logger::get( $id );
 
-		if ( ! $row ) {
+		if ( ! $row || 'sending' !== $row['status'] ) {
 			return;
 		}
 
-		$email = ! empty( $row['payload'] ) ? json_decode( $row['payload'], true ) : null;
+		if ( null === $email && ! empty( $row['payload'] ) ) {
+			$email = json_decode( $row['payload'], true );
+		}
 
+		// Only the same API account can deduplicate a lost reply. Stop early
+		// enough to allow for clock skew. Old rows lack a verified context.
+		$error = '';
 		if ( 'smtp' === $row['backend'] ) {
 			$error = __( 'SMTP acceptance is unknown. Check the relay log before resending.', 'euromail-smtp-email-api' );
+		} elseif ( 'api' === $row['backend'] ) {
+			$created = strtotime( get_gmt_from_date( $row['created_at'] ) . ' UTC' );
+			if ( ! is_array( $email ) || empty( $row['retry_until'] ) || time() >= (int) $row['retry_until'] ||
+				time() >= $created + 7 * DAY_IN_SECONDS || Euromail_Settings::api_context() !== $row['api_context'] ) {
+				$error = __( 'API acceptance is unknown. The retry window, original credentials or message could not be verified. Check the provider log.', 'euromail-smtp-email-api' );
+			}
+		}
+
+		if ( '' !== $error ) {
 			Euromail_Mailer::finalize_log(
 				$id,
 				'unknown',
@@ -112,25 +137,13 @@ class Euromail_Queue {
 		$result   = $mailer->attempt_send( $email, $row['idempotency_key'], $id, 'api' === $row['backend'] ? 'api' : '' );
 
 		if ( $result['success'] ) {
-			Euromail_Mailer::finalize_log(
-				$id,
-				'sent',
-				$email,
-				array(
-					'backend'         => $result['backend'],
-					'message_id'      => $result['message_id'],
-					'api_id'          => $result['api_id'],
-					'attempts'        => $attempts,
-					'next_attempt_at' => null,
-					'error'           => null,
-				)
-			);
+			Euromail_Mailer::record_acceptance( $id, $email, $result, $attempts );
 
 			do_action( 'wp_mail_succeeded', self::reconstruct_atts_from_email( $email ) );
 			return;
 		}
 
-		if ( $result['retryable'] && $attempts < self::MAX_ATTEMPTS ) {
+		if ( $allow_retry && $result['retryable'] && $attempts < self::MAX_ATTEMPTS ) {
 			Euromail_Logger::update(
 				$id,
 				array(

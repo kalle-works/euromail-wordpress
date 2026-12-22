@@ -358,6 +358,61 @@ class Test_Euromail_Admin_Log_Row_Actions extends WP_UnitTestCase {
 		$this->assertSame( 'sending', $row['status'], 'A row actively being sent elsewhere must not be resent concurrently.' );
 	}
 
+
+	public function test_changed_or_unverified_attachment_prevents_a_manual_send() {
+		$path = tempnam( sys_get_temp_dir(), 'invoice' );
+		try {
+			file_put_contents( $path, 'invoice-A' );
+			$email = Euromail_Email_Normalizer::normalize( array( 'attachments' => array( $path ) ) );
+			$email = Euromail_Mailer::redact_payload_for_storage( $email );
+			$id    = $this->insert_row( array( 'payload' => wp_json_encode( $email ) ) );
+			file_put_contents( $path, 'invoice-B' );
+			$this->assertSame( 'resend_missing_attachment', $this->admin->process_log_row_action( 'resend', $id ) );
+			$this->assertSame( 'failed', Euromail_Logger::get( $id )['status'] );
+
+			unset( $email['attachments'][0]['sha256'] );
+			Euromail_Logger::update( $id, array( 'payload' => wp_json_encode( $email ) ) );
+			$this->assertSame( 'resend_missing_attachment', $this->admin->process_log_row_action( 'resend', $id ) );
+		} finally {
+			unlink( $path );
+		}
+	}
+
+	public function test_one_off_resend_never_persists_attachment_or_schedules_cron() {
+		update_option( 'euromail_queue_enabled', '0' );
+		update_option( 'euromail_store_body', '1' );
+		$path = tempnam( sys_get_temp_dir(), 'invoice' );
+		try {
+			file_put_contents( $path, 'original' );
+			$email = Euromail_Email_Normalizer::normalize(
+				array(
+					'attachments' => array( $path ),
+					'message'     => 'Invoice',
+				)
+			);
+			$email = Euromail_Mailer::redact_payload_for_storage( $email );
+			$id    = $this->insert_row( array( 'payload' => wp_json_encode( $email ) ) );
+			$calls = 0;
+			add_filter(
+				'euromail_backends',
+				function () use ( $id, &$calls ) {
+					++$calls;
+					$this->assertNull( Euromail_Logger::get( $id )['payload'] );
+					return array( 'fake' => Euromail_Test_Fake_Backend::failing( new RuntimeException( 'busy' ) ) );
+				}
+			);
+			$this->assertSame( 'resend_failed', $this->admin->process_log_row_action( 'resend', $id ) );
+			Euromail_Queue::process();
+			$this->assertSame( 1, $calls );
+			$row = Euromail_Logger::get( $id );
+			$this->assertSame( 'failed', $row['status'] );
+			$this->assertNull( $row['next_attempt_at'] );
+			$this->assertArrayNotHasKey( 'content', json_decode( $row['payload'], true )['attachments'][0] );
+		} finally {
+			unlink( $path );
+		}
+	}
+
 	public function test_resend_action_that_succeeds_immediately_returns_resent_and_marks_the_row_sent() {
 		$id = $this->insert_row( array( 'attempts' => 3 ) );
 
@@ -378,6 +433,7 @@ class Test_Euromail_Admin_Log_Row_Actions extends WP_UnitTestCase {
 	}
 
 	public function test_resend_action_resets_attempts_to_zero_for_a_fresh_retry_budget() {
+		update_option( 'euromail_queue_enabled', '1' );
 		$id = $this->insert_row( array( 'attempts' => Euromail_Queue::MAX_ATTEMPTS ) );
 
 		add_filter(
@@ -442,6 +498,7 @@ class Test_Euromail_Admin_Log_Row_Actions extends WP_UnitTestCase {
 								'filename'     => 'file.txt',
 								'content_type' => 'text/plain',
 								'path'         => $path,
+								'sha256'       => hash( 'sha256', 'attachment bytes' ),
 							),
 						),
 					)
@@ -666,6 +723,41 @@ class Test_Euromail_Admin_Refresh_Status extends WP_UnitTestCase {
 				Euromail_Test_Fake_Emails_Resource::returning( new Euromail_Test_Fake_Email_Details( $status, $events ) )
 			);
 		};
+	}
+
+
+	public function test_refresh_reloads_a_bounce_that_arrived_during_the_http_request() {
+		$id = $this->insert_row();
+		add_filter(
+			'euromail_refresh_status_client',
+			function () use ( $id ) {
+				return (object) array(
+					'emails' => new class( $id ) {
+						private $id;
+						public function __construct( $id ) {
+							$this->id = $id;
+						}
+						public function get( $api_id ) {
+							Euromail_Logger::merge_delivery_events(
+								Euromail_Logger::get( $this->id ),
+								'bounced',
+								array(
+									array(
+										'type'      => 'bounced',
+										'timestamp' => 'now',
+									),
+								)
+							);
+							return new Euromail_Test_Fake_Email_Details( 'sent', array() );
+						}
+					},
+				);
+			}
+		);
+		$this->assertSame( 'refreshed', $this->admin->refresh_status_from_api( $id ) );
+		$row = Euromail_Logger::get( $id );
+		$this->assertSame( 'bounced', $row['status'] );
+		$this->assertSame( 'bounced', json_decode( $row['events'], true )[0]['type'] );
 	}
 
 	public function test_refresh_does_not_demote_a_higher_local_status() {

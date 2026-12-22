@@ -66,17 +66,7 @@ class Euromail_Mailer {
 		$result = $this->attempt_send( $email, $idempotency_key, $log_id );
 
 		if ( $result['success'] ) {
-			self::finalize_log(
-				$log_id,
-				'sent',
-				$email,
-				array(
-					'backend'    => $result['backend'],
-					'message_id' => $result['message_id'],
-					'api_id'     => $result['api_id'],
-					'attempts'   => 1,
-				)
-			);
+			self::record_acceptance( $log_id, $email, $result, 1 );
 
 			do_action( 'wp_mail_succeeded', $atts );
 
@@ -148,9 +138,18 @@ class Euromail_Mailer {
 
 		$uncertain = (bool) $pinned;
 		foreach ( $backends as $name => $backend ) {
+			// The API has no CID field. Only a configured SMTP route can send inline files.
+			if ( 'api' === $name && array_column( $email['attachments'] ?? array(), 'cid' ) ) {
+				$last_error = __( 'Embedded images require SMTP. Configure SMTP or remove the inline images.', 'euromail-smtp-email-api' );
+				continue;
+			}
+			$transport = array( 'backend' => $name );
+			if ( 'api' === $name ) {
+				$transport['api_context'] = Euromail_Settings::api_context();
+			}
 			// A crash after SMTP DATA must not result in a blind replay by cron.
 			if ( $log_id && in_array( $name, array( 'api', 'smtp' ), true ) &&
-				! Euromail_Logger::update( $log_id, array( 'backend' => $name ) ) ) {
+				! Euromail_Logger::update( $log_id, $transport ) ) {
 				$last_error    = __( 'Unable to record the sending method.', 'euromail-smtp-email-api' );
 				$any_retryable = true;
 				break;
@@ -160,6 +159,7 @@ class Euromail_Mailer {
 
 				return array(
 					'success'     => true,
+					'copies'      => $result['copies'] ?? array(),
 					'uncertain'   => false,
 					'backend'     => $name,
 					'message_id'  => isset( $result['message_id'] ) ? $result['message_id'] : null,
@@ -262,6 +262,49 @@ class Euromail_Mailer {
 		if ( $log_id > 0 ) {
 			Euromail_Logger::update( $log_id, $data );
 		}
+	}
+
+	/**
+	 * The submission row holds the first recipient and the real retry key.
+	 * Additional recipients are independently trackable metadata-only rows.
+	 *
+	 * @param int   $log_id Original log row.
+	 * @param array $email Canonical message.
+	 * @param array $result Accepted transport result.
+	 * @param int   $attempts Number of attempts.
+	 */
+	public static function record_acceptance( $log_id, array $email, array $result, $attempts ) {
+		if ( ! $log_id ) {
+			return;
+		}
+
+		$fields = array(
+			'backend'         => $result['backend'],
+			'message_id'      => $result['message_id'],
+			'api_id'          => $result['api_id'],
+			'attempts'        => $attempts,
+			'error'           => null,
+			'next_attempt_at' => null,
+		);
+		if ( count( $result['copies'] ) > 1 ) {
+			$fields['mail_to'] = $result['copies'][0]['mail_to'];
+			foreach ( array_slice( $result['copies'], 1 ) as $copy ) {
+				$child = Euromail_Logger::create(
+					$copy + array(
+						'status'    => 'sent',
+						'backend'   => 'api',
+						'parent_id' => $log_id,
+						'attempts'  => $attempts,
+						'mail_from' => $email['from'],
+						'subject'   => $email['subject'],
+					)
+				);
+				if ( ! $child ) {
+					$fields['error'] = __( 'The API accepted this submission. Some recipient tracking records could not be saved.', 'euromail-smtp-email-api' );
+				}
+			}
+		}
+		self::finalize_log( $log_id, 'sent', $email, $fields );
 	}
 
 	/**

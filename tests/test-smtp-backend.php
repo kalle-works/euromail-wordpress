@@ -96,6 +96,29 @@ class Test_Euromail_Smtp_Backend extends WP_UnitTestCase {
 		return array( new Euromail_Smtp_Backend( $factory ), $holder );
 	}
 
+
+	public function test_inline_image_is_sent_with_its_original_content_id() {
+		list( $backend, $holder ) = $this->make_backend_and_holder();
+		$path                     = tempnam( sys_get_temp_dir(), 'logo' );
+		try {
+			file_put_contents( $path, 'image fixture' );
+			$email = Euromail_Email_Normalizer::normalize(
+				array(
+					'to'      => 'buyer@example.com',
+					'headers' => array( 'From: sender@example.com', 'Content-Type: text/html' ),
+					'message' => '<img src="cid:logo">',
+					'embeds'  => array( 'logo' => $path ),
+				)
+			);
+			$backend->send( $email, 'test' );
+			$mime = $holder->mailer->getSentMIMEMessage();
+			$this->assertStringContainsString( 'Content-ID: <logo>', $mime );
+			$this->assertStringContainsString( 'Content-Disposition: inline', $mime );
+		} finally {
+			unlink( $path );
+		}
+	}
+
 	public function test_maps_from_to_cc_bcc_reply_to_and_subject() {
 		list( $backend, $holder ) = $this->make_backend_and_holder();
 

@@ -675,6 +675,26 @@ class Test_Euromail_Mailer extends WP_UnitTestCase {
 		$this->assertNull( $row['payload'] );
 	}
 
+
+	public function test_api_never_submits_a_missing_or_inline_file_as_a_plain_message() {
+		update_option( 'euromail_api_key', 'test' );
+		$path           = $this->make_temp_file( 'logo' );
+		$atts           = $this->base_atts();
+		$atts['embeds'] = array( 'logo' => $path );
+		add_filter(
+			'euromail_backends',
+			function () {
+				return array( 'api' => Euromail_Test_Fake_Backend::succeeding( 'unexpected' ) );
+			}
+		);
+		$this->assertFalse( $this->mailer->pre_wp_mail( null, $atts ) );
+		$this->assertStringContainsString( 'SMTP', $this->latest_log_row()['error'] );
+		unset( $atts['embeds'] );
+		$atts['attachments'] = array( $path . '.absent' );
+		$this->assertFalse( $this->mailer->pre_wp_mail( null, $atts ) );
+		$this->assertSame( 'failed', $this->latest_log_row()['status'] );
+	}
+
 	public function test_timeout_pins_retry_to_api_even_after_settings_change() {
 		update_option( 'euromail_api_key', 'test' );
 		add_filter(
