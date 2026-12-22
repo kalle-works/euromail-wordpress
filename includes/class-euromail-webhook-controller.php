@@ -141,7 +141,8 @@ class Euromail_Webhook_Controller {
 	 */
 	private function handle_unmatched_event( array $payload, $signature ) {
 		$metadata = $payload['metadata'] ?? array();
-		if ( 'WordPress' === ( $metadata['source'] ?? '' ) && ! empty( $metadata['site'] ) &&
+		if ( is_string( $metadata['source'] ?? null ) && 0 === strcasecmp( 'WordPress', $metadata['source'] ) &&
+			is_string( $metadata['site'] ?? null ) && '' !== $metadata['site'] &&
 			untrailingslashit( $metadata['site'] ) !== untrailingslashit( home_url() ) ) {
 			return new WP_REST_Response( array( 'received' => true ), 200 );
 		}

@@ -347,6 +347,17 @@ class Test_Euromail_Webhook_Controller extends WP_UnitTestCase {
 			)
 		);
 		$this->assertSame( 200, $this->dispatch( $body, $this->sign( $body, 'shh' ), 'sent' )->get_status() );
+		$local = $this->real_body(
+			'sent',
+			'local',
+			array(
+				'metadata' => array(
+					'source' => 'wordpress',
+					'site'   => home_url(),
+				),
+			)
+		);
+		$this->assertSame( 503, $this->dispatch( $local, $this->sign( $local, 'shh' ), 'sent' )->get_status() );
 	}
 
 	public function test_late_row_receives_a_redelivered_event_only_once() {
