@@ -415,7 +415,7 @@ class Euromail_Email_Normalizer {
 			throw new Exception(
 				sprintf(
 					/* translators: %d: maximum number of attachments allowed */
-					__( 'Euromail: an email cannot have more than %d attachments.', 'euromail' ), // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+					__( 'Euromail: an email cannot have more than %d attachments.', 'euromail-smtp-email-api' ), // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 					self::MAX_ATTACHMENTS // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 				)
 			);
@@ -442,7 +442,7 @@ class Euromail_Email_Normalizer {
 				throw new Exception(
 					sprintf(
 						/* translators: %s: attachment file name */
-						__( 'Euromail: attachment "%s" has a blocked file type and cannot be sent.', 'euromail' ), // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+						__( 'Euromail: attachment "%s" has a blocked file type and cannot be sent.', 'euromail-smtp-email-api' ), // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 						$filename // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 					)
 				);
@@ -454,7 +454,7 @@ class Euromail_Email_Normalizer {
 				throw new Exception(
 					sprintf(
 						/* translators: %s: attachment file name */
-						__( 'Euromail: attachment "%s" is larger than the 10MB per-file limit.', 'euromail' ), // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+						__( 'Euromail: attachment "%s" is larger than the 10MB per-file limit.', 'euromail-smtp-email-api' ), // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 						$filename // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 					)
 				);
@@ -466,7 +466,7 @@ class Euromail_Email_Normalizer {
 				throw new Exception(
 					sprintf(
 						/* translators: %s: attachment file name */
-						__( 'Euromail: attachments exceed the 25MB total limit at "%s".', 'euromail' ), // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+						__( 'Euromail: attachments exceed the 25MB total limit at "%s".', 'euromail-smtp-email-api' ), // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 						$filename // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 					)
 				);

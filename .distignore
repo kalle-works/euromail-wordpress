@@ -13,7 +13,6 @@ tests
 e2e
 bin
 vendor/bin
-composer.json
 composer.lock
 package.json
 package-lock.json

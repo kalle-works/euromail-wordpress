@@ -25,7 +25,11 @@ class Euromail_Log_Table extends WP_List_Table {
 	 *
 	 * @var string[]
 	 */
-	const STATUSES = array( 'sending', 'sent', 'queued', 'failed' );
+	const STATUSES = array( 'sending', 'queued', 'sent', 'delivered', 'opened', 'clicked', 'bounced', 'complained', 'failed' );
+
+	private $counts     = array();
+	private $status     = '';
+	private $has_search = false;
 
 	public function __construct() {
 		parent::__construct(
@@ -43,12 +47,12 @@ class Euromail_Log_Table extends WP_List_Table {
 	public function get_columns() {
 		return array(
 			'cb'         => '<input type="checkbox" />',
-			'created_at' => __( 'Date', 'euromail' ),
-			'status'     => __( 'Status', 'euromail' ),
-			'backend'    => __( 'Backend', 'euromail' ),
-			'mail_to'    => __( 'To', 'euromail' ),
-			'subject'    => __( 'Subject', 'euromail' ),
-			'attempts'   => __( 'Attempts', 'euromail' ),
+			'created_at' => __( 'Date', 'euromail-smtp-email-api' ),
+			'status'     => __( 'Status', 'euromail-smtp-email-api' ),
+			'backend'    => __( 'Backend', 'euromail-smtp-email-api' ),
+			'mail_to'    => __( 'To', 'euromail-smtp-email-api' ),
+			'subject'    => __( 'Subject', 'euromail-smtp-email-api' ),
+			'attempts'   => __( 'Attempts', 'euromail-smtp-email-api' ),
 		);
 	}
 
@@ -74,79 +78,65 @@ class Euromail_Log_Table extends WP_List_Table {
 	 */
 	protected function get_bulk_actions() {
 		return array(
-			'delete' => __( 'Delete', 'euromail' ),
+			'delete' => __( 'Delete', 'euromail-smtp-email-api' ),
 		);
 	}
 
 	public function no_items() {
-		esc_html_e( 'No emails logged yet.', 'euromail' );
+		if ( $this->has_search || '' !== $this->status ) {
+			esc_html_e( 'No emails match these filters.', 'euromail-smtp-email-api' );
+			printf( ' <a href="%s">%s</a>', esc_url( admin_url( 'admin.php?page=euromail-log' ) ), esc_html__( 'Clear filters', 'euromail-smtp-email-api' ) );
+			return;
+		}
+
+		esc_html_e( 'No emails logged yet.', 'euromail-smtp-email-api' );
 	}
 
 	/**
-	 * "All | Sending | Sent | Retrying | Failed" filter links above the
-	 * table, each showing that status's row count — the same convention
-	 * WP core's own list tables (Posts, Plugins, ...) use.
-	 *
-	 * @return array<string,string>
+	 * Counts follow the search term. Changing status starts on page one.
 	 */
 	protected function get_views() {
-		global $wpdb;
-		$table = Euromail_Logger::table_name();
+		$base_url = remove_query_arg( array( 'status', 'paged', 'action', 'action2', 'log', '_wpnonce', '_wp_http_referer' ) );
+		$views    = array();
 
-		$current_status = isset( $_REQUEST['status'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['status'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-
-		$base_url = remove_query_arg( array( 'status', 'paged' ) );
-
-		$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
-
-		$views = array(
-			'all' => sprintf(
-				'<a href="%s"%s>%s</a>',
-				esc_url( $base_url ),
-				'' === $current_status ? ' class="current"' : '',
-				sprintf( '%s <span class="count">(%d)</span>', esc_html__( 'All', 'euromail' ), $total )
-			),
-		);
-
-		foreach ( self::STATUSES as $status ) {
-			$count = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE status = %s", $status ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-
-			if ( 0 === $count ) {
+		foreach ( array_merge( array( '' ), self::STATUSES ) as $status ) {
+			$all   = '' === $status;
+			$count = $all ? array_sum( $this->counts ) : ( $this->counts[ $status ] ?? 0 );
+			if ( ! $all && ! $count && $this->status !== $status ) {
 				continue;
 			}
 
-			$views[ $status ] = sprintf(
-				'<a href="%s"%s>%s</a>',
-				esc_url( add_query_arg( 'status', $status, $base_url ) ),
-				$current_status === $status ? ' class="current"' : '',
-				sprintf( '%s <span class="count">(%d)</span>', esc_html( self::status_label( $status ) ), $count )
+			$views[ $all ? 'all' : $status ] = sprintf(
+				'<a href="%s"%s>%s (%d)</a>',
+				esc_url( $all ? $base_url : add_query_arg( 'status', $status, $base_url ) ),
+				$this->status === $status ? ' class="current" aria-current="page"' : '',
+				esc_html( $all ? __( 'All', 'euromail-smtp-email-api' ) : self::status_label( $status ) ),
+				$count
 			);
 		}
 
 		return $views;
 	}
 
-	/**
-	 * Translated display label for a status value. Every status a row can
-	 * ever hold (including ones the webhook receiver and "Refresh status"
-	 * apply — delivered/opened/clicked/bounced/complained — not only the
-	 * four filter views above) goes through here, so nothing in the log's
-	 * Status column ever shows an untranslated raw enum value.
-	 *
-	 * @param string $status Raw status value.
-	 * @return string
-	 */
+	/** Preserve the active status across searches. */
+	public function search_box( $text, $input_id ) {
+		if ( '' !== $this->status ) {
+			printf( '<input type="hidden" name="status" value="%s" />', esc_attr( $this->status ) );
+		}
+		parent::search_box( $text, $input_id );
+	}
+
 	public static function status_label( $status ) {
 		$labels = array(
-			'sending'    => __( 'Sending', 'euromail' ),
-			'sent'       => __( 'Sent', 'euromail' ),
-			'queued'     => __( 'Queued', 'euromail' ),
-			'failed'     => __( 'Failed', 'euromail' ),
-			'delivered'  => __( 'Delivered', 'euromail' ),
-			'opened'     => __( 'Opened', 'euromail' ),
-			'clicked'    => __( 'Clicked', 'euromail' ),
-			'bounced'    => __( 'Bounced', 'euromail' ),
-			'complained' => __( 'Complained', 'euromail' ),
+			'sending'    => __( 'Sending', 'euromail-smtp-email-api' ),
+			'sent'       => __( 'Sent', 'euromail-smtp-email-api' ),
+			'queued'     => __( 'Queued', 'euromail-smtp-email-api' ),
+			'failed'     => __( 'Failed', 'euromail-smtp-email-api' ),
+			'delivered'  => __( 'Delivered', 'euromail-smtp-email-api' ),
+			'opened'     => __( 'Opened', 'euromail-smtp-email-api' ),
+			'clicked'    => __( 'Clicked', 'euromail-smtp-email-api' ),
+			'bounced'    => __( 'Bounced', 'euromail-smtp-email-api' ),
+			'complained' => __( 'Complained', 'euromail-smtp-email-api' ),
 		);
 
 		return isset( $labels[ $status ] ) ? $labels[ $status ] : ucfirst( $status );
@@ -168,7 +158,7 @@ class Euromail_Log_Table extends WP_List_Table {
 	 * @return string
 	 */
 	protected function column_subject( $item ) {
-		$subject = '' !== $item['subject'] ? $item['subject'] : __( '(no subject)', 'euromail' );
+		$subject = '' !== $item['subject'] ? $item['subject'] : __( '(no subject)', 'euromail-smtp-email-api' );
 
 		$nonce_action = 'euromail_log_action_' . $item['id'];
 		$actions      = array();
@@ -182,7 +172,7 @@ class Euromail_Log_Table extends WP_List_Table {
 			admin_url( 'admin.php' )
 		);
 
-		$actions['view'] = sprintf( '<a href="%s">%s</a>', esc_url( $view_url ), esc_html__( 'View', 'euromail' ) );
+		$actions['view'] = sprintf( '<a href="%s">%s</a>', esc_url( $view_url ), esc_html__( 'View', 'euromail-smtp-email-api' ) );
 
 		if ( in_array( $item['status'], array( 'failed', 'queued' ), true ) && ! empty( $item['payload'] ) ) {
 			$resend_url = wp_nonce_url(
@@ -197,7 +187,7 @@ class Euromail_Log_Table extends WP_List_Table {
 				$nonce_action
 			);
 
-			$actions['resend'] = sprintf( '<a href="%s">%s</a>', esc_url( $resend_url ), esc_html__( 'Resend', 'euromail' ) );
+			$actions['resend'] = sprintf( '<a href="%s">%s</a>', esc_url( $resend_url ), esc_html__( 'Resend', 'euromail-smtp-email-api' ) );
 		}
 
 		$delete_url = wp_nonce_url(
@@ -215,8 +205,8 @@ class Euromail_Log_Table extends WP_List_Table {
 		$actions['delete'] = sprintf(
 			'<a href="%s" onclick="return confirm(\'%s\');">%s</a>',
 			esc_url( $delete_url ),
-			esc_js( __( 'Delete this log entry? This cannot be undone.', 'euromail' ) ),
-			esc_html__( 'Delete', 'euromail' )
+			esc_js( __( 'Delete this log entry? This cannot be undone.', 'euromail-smtp-email-api' ) ),
+			esc_html__( 'Delete', 'euromail-smtp-email-api' )
 		);
 
 		return esc_html( $subject ) . $this->row_actions( $actions );
@@ -271,7 +261,20 @@ class Euromail_Log_Table extends WP_List_Table {
 
 		$status_filter = isset( $_REQUEST['status'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['status'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 
-		if ( in_array( $status_filter, self::STATUSES, true ) ) {
+		$this->status     = in_array( $status_filter, self::STATUSES, true ) ? $status_filter : '';
+		$this->has_search = '' !== $search;
+
+		// Count all matching states in one query, before narrowing the rows.
+		$groups = $this->has_search
+			? $wpdb->get_results( $wpdb->prepare( "SELECT status, COUNT(*) AS quantity FROM {$table} WHERE (mail_to LIKE %s OR subject LIKE %s) GROUP BY status", $like, $like ) ) // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			: $wpdb->get_results( "SELECT status, COUNT(*) AS quantity FROM {$table} GROUP BY status" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+		$this->counts = array();
+		foreach ( $groups as $group ) {
+			$this->counts[ $group->status ] = (int) $group->quantity;
+		}
+
+		if ( '' !== $this->status ) {
 			$where[]        = 'status = %s';
 			$where_values[] = $status_filter;
 		}
@@ -284,16 +287,12 @@ class Euromail_Log_Table extends WP_List_Table {
 			: 'created_at';
 		$order            = isset( $_REQUEST['order'] ) && 'asc' === strtolower( sanitize_text_field( wp_unslash( $_REQUEST['order'] ) ) ) ? 'ASC' : 'DESC'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 
-		$total_sql = "SELECT COUNT(*) FROM {$table} {$where_sql}"; // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-
-		$total_items = $where_values
-			? (int) $wpdb->get_var( $wpdb->prepare( $total_sql, $where_values ) ) // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
-			: (int) $wpdb->get_var( $total_sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		$total_items = '' === $this->status ? array_sum( $this->counts ) : ( $this->counts[ $this->status ] ?? 0 );
 
 		$current_page = $this->get_pagenum();
 		$offset       = ( $current_page - 1 ) * self::PER_PAGE;
 
-		$items_sql    = "SELECT * FROM {$table} {$where_sql} ORDER BY {$orderby} {$order} LIMIT %d OFFSET %d"; // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$items_sql    = "SELECT * FROM {$table} {$where_sql} ORDER BY {$orderby} {$order}, id {$order} LIMIT %d OFFSET %d"; // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$query_values = array_merge( $where_values, array( self::PER_PAGE, $offset ) );
 
 		$this->items = $wpdb->get_results( $wpdb->prepare( $items_sql, $query_values ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
@@ -329,8 +328,12 @@ class Euromail_Log_Table extends WP_List_Table {
 			return;
 		}
 
-		foreach ( wp_unslash( $_REQUEST['log'] ) as $id ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.MissingUnslash
-			Euromail_Logger::delete( absint( $id ) );
+		$ids = array_map( 'sanitize_text_field', wp_unslash( $_REQUEST['log'] ) );
+		foreach ( $ids as $id ) {
+			$log_id = (int) $id;
+			if ( $log_id > 0 && (string) $log_id === $id ) {
+				Euromail_Logger::delete( $log_id );
+			}
 		}
 	}
 }

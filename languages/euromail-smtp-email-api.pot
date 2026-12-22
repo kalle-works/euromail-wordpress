@@ -3,7 +3,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: Euromail – SMTP & Email API 0.1.0\n"
-"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/euromail\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/euromail-smtp-email-api\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
@@ -12,7 +12,7 @@ msgstr ""
 "POT-Creation-Date: 2026-08-08T23:47:59+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.9.0\n"
-"X-Domain: euromail\n"
+"X-Domain: euromail-smtp-email-api\n"
 
 #. Plugin Name of the plugin
 msgid "Euromail – SMTP & Email API"
