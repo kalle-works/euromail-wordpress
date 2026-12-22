@@ -52,6 +52,7 @@ class Euromail_Smtp_Backend {
 	public function send( array $email, $idempotency_key ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- kept for interface parity with Euromail_Api_Backend::send(); SMTP has no server-side dedup to key on.
 		$mail = null !== $this->mailer_factory ? call_user_func( $this->mailer_factory ) : new PHPMailer( true );
 
+		$submitted = false;
 		try {
 			$this->configure_transport( $mail );
 			$this->configure_message( $mail, $email );
@@ -65,11 +66,17 @@ class Euromail_Smtp_Backend {
 			 */
 			do_action_ref_array( 'phpmailer_init', array( &$mail ) );
 
-			$mail->send();
+			$submitted = true;
+			if ( ! $mail->send() ) {
+				throw new PHPMailerException( $mail->ErrorInfo ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+			}
 		} catch ( PHPMailerException $e ) {
 			$message = '' !== $mail->ErrorInfo ? $mail->ErrorInfo : $e->getMessage();
 
-			throw new Euromail_Smtp_Exception( $message, self::is_retryable_message( $message ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- an exception message, never echoed as page output.
+			// A recipient error can follow successful delivery to other recipients.
+			// Only connection and authentication failures are safe to replay.
+			$uncertain = $submitted && ! preg_match( '/^(?:SMTP connect\(\) failed|SMTP Error: (?:Could not authenticate|Could not connect to SMTP host))/i', $message );
+			throw new Euromail_Smtp_Exception( $message, ! $uncertain && self::is_retryable_message( $message ), $uncertain ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- an exception message, never echoed as page output.
 		}
 
 		return array(

@@ -197,13 +197,16 @@ class Euromail_Admin {
 							<input type="password"
 								id="euromail_api_key"
 								name="euromail_api_key"
-								value="<?php echo esc_attr( $api_key ); ?>"
+								value=""
 								class="regular-text"
 								autocomplete="off"
 								<?php disabled( $api_key_locked ); ?> />
 							<button type="button" class="button" id="euromail-verify-key"><?php esc_html_e( 'Verify key', 'euromail-smtp-email-api' ); ?></button>
 							<span id="euromail-verify-result"></span>
-							<?php if ( $api_key_locked ) : ?>
+							<?php if ( ! $api_key_locked && '' !== $api_key ) : ?>
+								<label><input type="checkbox" name="euromail_clear_api_key" value="1" /> <?php esc_html_e( 'Remove saved value', 'euromail-smtp-email-api' ); ?></label>
+								<p class="description"><?php esc_html_e( 'A value is saved. Leave the field blank to keep it.', 'euromail-smtp-email-api' ); ?></p>
+							<?php elseif ( $api_key_locked ) : ?>
 								<p class="description"><?php esc_html_e( 'Defined in wp-config.php.', 'euromail-smtp-email-api' ); ?></p>
 							<?php endif; ?>
 						</td>
@@ -271,7 +274,7 @@ class Euromail_Admin {
 						<td>
 							<label>
 								<input type="checkbox" id="euromail_fallback_enabled" name="euromail_fallback_enabled" value="1" <?php checked( $fallback_enabled ); ?> />
-								<?php esc_html_e( 'If the primary backend fails, automatically try the other one', 'euromail-smtp-email-api' ); ?>
+								<?php esc_html_e( 'Use the other method only when the primary is unavailable before sending', 'euromail-smtp-email-api' ); ?>
 							</label>
 						</td>
 					</tr>
@@ -279,7 +282,7 @@ class Euromail_Admin {
 						<th scope="row"><?php esc_html_e( 'SMTP settings', 'euromail-smtp-email-api' ); ?></th>
 						<td>
 							<button type="button" class="button" id="euromail-smtp-relay-preset"><?php esc_html_e( 'Use Euromail SMTP relay', 'euromail-smtp-email-api' ); ?></button>
-							<p class="description"><?php esc_html_e( 'Fills in the host, port and encryption for euromail.dev’s own SMTP relay, and copies your API key into the password field below.', 'euromail-smtp-email-api' ); ?></p>
+							<p class="description"><?php esc_html_e( 'Sets the EuroMail relay and copies a newly entered API key. For a saved key, enter it again as the SMTP password.', 'euromail-smtp-email-api' ); ?></p>
 						</td>
 					</tr>
 					<tr>
@@ -319,11 +322,14 @@ class Euromail_Admin {
 							<input type="password"
 								id="euromail_smtp_password"
 								name="euromail_smtp_password"
-								value="<?php echo esc_attr( $smtp_password ); ?>"
+								value=""
 								class="regular-text"
 								autocomplete="off"
 								<?php disabled( $smtp_password_locked ); ?> />
-							<?php if ( $smtp_password_locked ) : ?>
+							<?php if ( ! $smtp_password_locked && '' !== $smtp_password ) : ?>
+								<label><input type="checkbox" name="euromail_clear_smtp_password" value="1" /> <?php esc_html_e( 'Remove saved value', 'euromail-smtp-email-api' ); ?></label>
+								<p class="description"><?php esc_html_e( 'A value is saved. Leave the field blank to keep it.', 'euromail-smtp-email-api' ); ?></p>
+							<?php elseif ( $smtp_password_locked ) : ?>
 								<p class="description"><?php esc_html_e( 'Defined in wp-config.php.', 'euromail-smtp-email-api' ); ?></p>
 							<?php endif; ?>
 						</td>
@@ -334,15 +340,18 @@ class Euromail_Admin {
 							<input type="password"
 								id="euromail_webhook_secret"
 								name="euromail_webhook_secret"
-								value="<?php echo esc_attr( $webhook_secret ); ?>"
+								value=""
 								class="regular-text"
 								autocomplete="off"
 								<?php disabled( $webhook_secret_locked ); ?> />
-							<?php if ( $webhook_secret_locked ) : ?>
+							<?php if ( ! $webhook_secret_locked && '' !== $webhook_secret ) : ?>
+								<label><input type="checkbox" name="euromail_clear_webhook_secret" value="1" /> <?php esc_html_e( 'Remove saved value', 'euromail-smtp-email-api' ); ?></label>
+								<p class="description"><?php esc_html_e( 'A value is saved. Leave the field blank to keep it.', 'euromail-smtp-email-api' ); ?></p>
+							<?php elseif ( $webhook_secret_locked ) : ?>
 								<p class="description"><?php esc_html_e( 'Defined in wp-config.php.', 'euromail-smtp-email-api' ); ?></p>
 							<?php endif; ?>
 							<p class="description">
-								<?php esc_html_e( 'Webhook URL — paste this into dashboard.euromail.dev along with the secret above to receive delivery, open and click events:', 'euromail-smtp-email-api' ); ?>
+								<?php esc_html_e( 'Add this URL in the EuroMail dashboard and paste the resulting secret above for API delivery updates.', 'euromail-smtp-email-api' ); ?>
 								<br />
 								<code id="euromail-webhook-url"><?php echo esc_html( $webhook_url ); ?></code>
 							</p>
@@ -353,11 +362,20 @@ class Euromail_Admin {
 						<td><input type="number" min="1" id="euromail_log_retention_days" name="euromail_log_retention_days" value="<?php echo esc_attr( $log_retention_days ); ?>" class="small-text" /></td>
 					</tr>
 					<tr>
+						<th scope="row"><?php esc_html_e( 'Automatic retries', 'euromail-smtp-email-api' ); ?></th>
+						<td>
+							<label>
+								<input type="checkbox" name="euromail_queue_enabled" value="1" <?php checked( Euromail_Settings::get( 'euromail_queue_enabled' ) ); ?> />
+								<?php esc_html_e( 'Temporarily store message bodies and attachments in the database to retry transient failures. Already queued mail will finish processing.', 'euromail-smtp-email-api' ); ?>
+							</label>
+						</td>
+					</tr>
+					<tr>
 						<th scope="row"><?php esc_html_e( 'Store message body', 'euromail-smtp-email-api' ); ?></th>
 						<td>
 							<label>
 								<input type="checkbox" id="euromail_store_body" name="euromail_store_body" value="1" <?php checked( $store_body ); ?> />
-								<?php esc_html_e( 'Keep the message body in the log once a send finishes, success or failure; also enables resending failed emails from the log', 'euromail-smtp-email-api' ); ?>
+								<?php esc_html_e( 'Keep bodies after sending for manual resend. Attachment contents are removed.', 'euromail-smtp-email-api' ); ?>
 							</label>
 						</td>
 					</tr>
@@ -394,10 +412,11 @@ class Euromail_Admin {
 		}
 
 		if ( ! defined( 'EUROMAIL_API_KEY' ) || '' === EUROMAIL_API_KEY ) {
-			update_option(
-				'euromail_api_key',
-				isset( $_POST['euromail_api_key'] ) ? sanitize_text_field( wp_unslash( $_POST['euromail_api_key'] ) ) : ''
-			);
+			if ( isset( $_POST['euromail_clear_api_key'] ) ) {
+				delete_option( 'euromail_api_key' );
+			} elseif ( isset( $_POST['euromail_api_key'] ) && '' !== $_POST['euromail_api_key'] ) {
+				update_option( 'euromail_api_key', sanitize_text_field( wp_unslash( $_POST['euromail_api_key'] ) ) );
+			}
 		}
 
 		if ( ! defined( 'EUROMAIL_API_BASE_URL' ) || '' === EUROMAIL_API_BASE_URL ) {
@@ -456,23 +475,26 @@ class Euromail_Admin {
 		);
 
 		if ( ! defined( 'EUROMAIL_SMTP_PASSWORD' ) || '' === EUROMAIL_SMTP_PASSWORD ) {
-			update_option(
-				'euromail_smtp_password',
-				isset( $_POST['euromail_smtp_password'] ) ? sanitize_text_field( wp_unslash( $_POST['euromail_smtp_password'] ) ) : ''
-			);
+			if ( isset( $_POST['euromail_clear_smtp_password'] ) ) {
+				delete_option( 'euromail_smtp_password' );
+			} elseif ( isset( $_POST['euromail_smtp_password'] ) && '' !== $_POST['euromail_smtp_password'] ) {
+				update_option( 'euromail_smtp_password', sanitize_text_field( wp_unslash( $_POST['euromail_smtp_password'] ) ) );
+			}
 		}
 
 		if ( ! defined( 'EUROMAIL_WEBHOOK_SECRET' ) || '' === EUROMAIL_WEBHOOK_SECRET ) {
-			update_option(
-				'euromail_webhook_secret',
-				isset( $_POST['euromail_webhook_secret'] ) ? sanitize_text_field( wp_unslash( $_POST['euromail_webhook_secret'] ) ) : ''
-			);
+			if ( isset( $_POST['euromail_clear_webhook_secret'] ) ) {
+				delete_option( 'euromail_webhook_secret' );
+			} elseif ( isset( $_POST['euromail_webhook_secret'] ) && '' !== $_POST['euromail_webhook_secret'] ) {
+				update_option( 'euromail_webhook_secret', sanitize_text_field( wp_unslash( $_POST['euromail_webhook_secret'] ) ) );
+			}
 		}
 
 		update_option(
 			'euromail_log_retention_days',
 			isset( $_POST['euromail_log_retention_days'] ) ? absint( $_POST['euromail_log_retention_days'] ) : 30
 		);
+		update_option( 'euromail_queue_enabled', self::bool_option( isset( $_POST['euromail_queue_enabled'] ) ) );
 		update_option( 'euromail_store_body', self::bool_option( isset( $_POST['euromail_store_body'] ) ) );
 		update_option( 'euromail_delete_data_on_uninstall', self::bool_option( isset( $_POST['euromail_delete_data_on_uninstall'] ) ) );
 
@@ -1196,7 +1218,7 @@ class Euromail_Admin {
 		foreach ( (array) $details->events as $event ) {
 			$event        = (array) $event;
 			$api_events[] = array(
-				'type'      => isset( $event['type'] ) ? $event['type'] : ( isset( $event['event'] ) ? $event['event'] : '' ),
+				'type'      => $event['event_type'] ?? $event['type'] ?? $event['event'] ?? '',
 				'timestamp' => isset( $event['timestamp'] ) ? $event['timestamp'] : ( isset( $event['created_at'] ) ? $event['created_at'] : '' ),
 				'raw'       => $event,
 			);
@@ -1403,6 +1425,7 @@ class Euromail_Admin {
 			array(
 				'status'          => 'queued',
 				'attempts'        => 0,
+				'backend'         => 'api' === $row['backend'] ? 'api' : null,
 				'error'           => null,
 				'next_attempt_at' => current_time( 'mysql' ),
 				'payload'         => wp_json_encode( $email ),
@@ -1413,7 +1436,11 @@ class Euromail_Admin {
 
 		$row = Euromail_Logger::get( $id );
 
-		return ( $row && 'sent' === $row['status'] ) ? 'resent' : 'resend_queued';
+		if ( $row && 'sent' === $row['status'] ) {
+			return 'resent';
+		}
+
+		return ( $row && 'queued' === $row['status'] ) ? 'resend_queued' : 'resend_failed';
 	}
 
 	/**

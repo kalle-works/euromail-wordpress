@@ -489,4 +489,19 @@ class Test_Euromail_Queue extends WP_UnitTestCase {
 		$this->assertSame( 'failed', $row['status'] );
 		$this->assertNotEmpty( $row['error'] );
 	}
+
+	public function test_stale_smtp_submission_is_never_replayed() {
+		$id = $this->insert_queued_row(
+			array(
+				'status'     => 'sending',
+				'backend'    => 'smtp',
+				'updated_at' => gmdate( 'Y-m-d H:i:s', time() - 1800 ),
+			)
+		);
+		add_filter( 'euromail_backends', $this->fake_backends_filter( Euromail_Test_Fake_Backend::succeeding( 'duplicate' ) ) );
+		Euromail_Queue::process();
+		$row = Euromail_Logger::get( $id );
+		$this->assertSame( 'unknown', $row['status'] );
+		$this->assertNull( $row['payload'] );
+	}
 }

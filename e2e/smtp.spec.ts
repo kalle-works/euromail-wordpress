@@ -30,7 +30,7 @@ test.describe( 'SMTP backend (scenario 3)', () => {
 		await page.fill( '#euromail_test_to', 'recipient@example.com' );
 		await page.click( 'input[name="euromail_send_test_submit"]' );
 
-		await expect( page.locator( '.notice-success' ) ).toContainText( 'Test email sent. Log entry #' );
+		await expect( page.locator( '.notice-success' ) ).toContainText( 'Test email sent. The sending service accepted the message.' );
 
 		const response = await request.get( `${ MAILPIT_URL }/api/v1/messages` );
 		const { messages } = await response.json();
@@ -41,7 +41,7 @@ test.describe( 'SMTP backend (scenario 3)', () => {
 		expect( message.From.Address ).toBe( 'sender@example.com' );
 		expect( message.From.Name ).toBe( 'Euromail Test' );
 		expect( message.To[ 0 ].Address ).toBe( 'recipient@example.com' );
-		expect( message.Subject ).toBe( 'Euromail test email' );
+		expect( message.Subject ).toMatch( /^Euromail test email \[[a-f0-9]{8}-[a-f0-9]{4}\]$/ );
 	} );
 
 	test( 'the log table shows the send as delivered via the smtp backend', async ( { page } ) => {

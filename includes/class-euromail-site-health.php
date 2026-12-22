@@ -119,6 +119,8 @@ class Euromail_Site_Health {
 				);
 			}
 
+			$result['label']       = __( 'Euromail SMTP settings are complete', 'euromail-smtp-email-api' );
+			$result['description'] = '<p>' . esc_html__( 'Connection and authentication have not been tested. Use Send Test with SMTP to verify your settings.', 'euromail-smtp-email-api' ) . '</p>';
 			return $result;
 		}
 

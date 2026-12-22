@@ -50,6 +50,8 @@ test.describe( 'Euromail settings page', () => {
 		// Reload and confirm the saved key is still the wrong one: verifying
 		// must never have saved the typed value.
 		await page.reload();
-		await expect( page.locator( '#euromail_api_key' ) ).toHaveValue( 'em_live_wrongkey' );
+		await expect( page.locator( '#euromail_api_key' ) ).toHaveValue( '' );
+		await page.click( '#euromail-verify-key' );
+		await expect( page.locator( '#euromail-verify-result' ) ).toHaveText( 'Invalid API key', { timeout: 10000 } );
 	} );
 } );

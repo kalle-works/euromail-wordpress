@@ -1,8 +1,8 @@
 <?php
 /**
- * Plugin Name:       Euromail – SMTP & Email API
+ * Plugin Name:       EuroMail – SMTP, Email Log & Delivery Tracking
  * Plugin URI:        https://euromail.dev
- * Description:       Routes wp_mail() through the euromail.dev transactional email API, with an SMTP fallback and a delivery log.
+ * Description:       Send WordPress and WooCommerce emails via SMTP or the EuroMail API. Check the email log and follow API delivery and bounce events in WordPress.
  * Version:           1.0.0
  * Author:            Kalle
  * Author URI:        https://kalle.works

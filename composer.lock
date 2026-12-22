@@ -8,16 +8,16 @@
     "packages": [
         {
             "name": "euromail/euromail",
-            "version": "v1.4.0",
+            "version": "v1.5.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/kalle-works/euromail-php.git",
-                "reference": "5b86d2f1e65081422e6064359abf3770d5f9295c"
+                "reference": "8d9f8732b165814e982ca1f6296ddc45d339fec6"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/kalle-works/euromail-php/zipball/5b86d2f1e65081422e6064359abf3770d5f9295c",
-                "reference": "5b86d2f1e65081422e6064359abf3770d5f9295c",
+                "url": "https://api.github.com/repos/kalle-works/euromail-php/zipball/8d9f8732b165814e982ca1f6296ddc45d339fec6",
+                "reference": "8d9f8732b165814e982ca1f6296ddc45d339fec6",
                 "shasum": ""
             },
             "require": {
@@ -37,28 +37,7 @@
                     "EuroMail\\": "src/"
                 }
             },
-            "autoload-dev": {
-                "psr-4": {
-                    "EuroMail\\Tests\\": "tests/"
-                }
-            },
             "notification-url": "https://packagist.org/downloads/",
-            "scripts": {
-                "test": [
-                    "phpunit"
-                ],
-                "lint": [
-                    "find src tests -name '*.php' -print0 | xargs -0 -n1 php -l"
-                ],
-                "analyse": [
-                    "phpstan analyse --no-progress"
-                ],
-                "check": [
-                    "@lint",
-                    "@analyse",
-                    "@test"
-                ]
-            },
             "license": [
                 "MIT"
             ],
@@ -78,7 +57,7 @@
                 "issues": "https://github.com/kalle-works/euromail-php/issues",
                 "source": "https://github.com/kalle-works/euromail-php"
             },
-            "time": "2026-12-07T09:15:46+00:00"
+            "time": "2026-12-14T20:15:48+00:00"
         }
     ],
     "packages-dev": [

@@ -25,7 +25,7 @@ class Euromail_Log_Table extends WP_List_Table {
 	 *
 	 * @var string[]
 	 */
-	const STATUSES = array( 'sending', 'queued', 'sent', 'delivered', 'opened', 'clicked', 'bounced', 'complained', 'failed' );
+	const STATUSES = array( 'sending', 'queued', 'sent', 'delivered', 'opened', 'clicked', 'bounced', 'complained', 'failed', 'unknown' );
 
 	private $counts     = array();
 	private $status     = '';
@@ -131,6 +131,7 @@ class Euromail_Log_Table extends WP_List_Table {
 			'sending'    => __( 'Sending', 'euromail-smtp-email-api' ),
 			'sent'       => __( 'Sent', 'euromail-smtp-email-api' ),
 			'queued'     => __( 'Queued', 'euromail-smtp-email-api' ),
+			'unknown'    => __( 'Acceptance unknown', 'euromail-smtp-email-api' ),
 			'failed'     => __( 'Failed', 'euromail-smtp-email-api' ),
 			'delivered'  => __( 'Delivered', 'euromail-smtp-email-api' ),
 			'opened'     => __( 'Opened', 'euromail-smtp-email-api' ),

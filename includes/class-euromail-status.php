@@ -42,7 +42,7 @@ class Euromail_Status_Promoter {
 	 *
 	 * @var string[]
 	 */
-	const TERMINAL_STATUSES = array( 'bounced', 'complained' );
+	const TERMINAL_STATUSES = array( 'bounced', 'complained', 'failed' );
 
 	/**
 	 * Compute a row's next status for an incoming event or API-reported
@@ -59,6 +59,11 @@ class Euromail_Status_Promoter {
 	 */
 	public static function promote( $current_status, $incoming ) {
 		if ( in_array( $current_status, self::TERMINAL_STATUSES, true ) ) {
+			return $current_status;
+		}
+
+		// A failed copy must not override confirmed delivery or engagement.
+		if ( 'failed' === $incoming && 'sent' !== $current_status ) {
 			return $current_status;
 		}
 

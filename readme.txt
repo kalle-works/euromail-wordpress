@@ -1,6 +1,6 @@
-=== Euromail – SMTP & Email API ===
+=== EuroMail – SMTP, Email Log & Delivery Tracking ===
 Contributors: lamminpaa
-Tags: smtp, email, transactional email, email log, email delivery
+Tags: smtp, email log, woocommerce, email delivery, transactional email
 Requires at least: 5.7
 Tested up to: 7.2
 Requires PHP: 7.4
@@ -8,7 +8,7 @@ Stable tag: 1.0.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Routes wp_mail() through the euromail.dev transactional email API, with an SMTP fallback, a delivery log, and webhook-driven delivery tracking.
+Send WordPress and WooCommerce emails via SMTP or the EuroMail API. Check the email log and follow API delivery and bounce events in WordPress.
 
 == Description ==
 
@@ -16,19 +16,19 @@ Euromail sends WordPress email through the [euromail.dev](https://euromail.dev/)
 
 **API sending, with an SMTP fallback**
 
-Choose a primary sending method. If you also configure a fallback, the plugin tries the other method when the first reports a failure.
+Select a primary method and optionally a backup. The plugin can switch before sending, for example when SMTP authentication fails. It will not switch to SMTP after an API timeout. Check the provider log before resending a message marked Acceptance unknown.
 
 **Delivery log**
 
-The log shows the recipient, subject, sending method and status. Failed attempts can be retried automatically. Manual resend requires a stored message body and access to any original attachment files.
+The log shows the recipient, subject, sending method and status. Sent means the sending service accepted the message. Enable automatic retries to queue temporary failures. Manual resend requires a stored message body and access to any original attachment files.
 
 **Delivery tracking via webhooks**
 
-Configure a webhook URL and shared secret to receive signed delivery, open, click, bounce and complaint events in the log.
+For API sends, connect a signed webhook to see delivery, failure, open, click, bounce and complaint events. For SMTP, check the relay log for delivery information.
 
 **Site Health integration**
 
-A dedicated Site Health check confirms Euromail is configured and able to send, so a broken API key or an incomplete SMTP configuration shows up where WordPress administrators already look for site problems.
+Site Health checks the API connection or checks that SMTP settings are complete. Use Send Test to verify SMTP delivery to an address you control.
 
 **Privacy-conscious by default**
 
@@ -74,7 +74,7 @@ Any SMTP server: host, port, encryption (STARTTLS, SSL/TLS, or none), and option
 
 = Is my message content stored, and where? =
 
-The WordPress database temporarily holds the message body and attachments while a send is pending, so it can be retried. After the send succeeds or permanently fails, the plugin removes attachment contents. It also removes the message body unless you enabled body storage. The log retains metadata such as recipients and subjects according to your retention settings.
+With both Automatic retries and Store message body off, new sends log metadata only. Automatic retries temporarily store message bodies and attachments in the WordPress database until the attempt finishes. Turning retries off does not cancel pending mail. Store message body keeps the body after sending for manual resend. Attachment contents are removed after processing. Log retention also covers opened and clicked messages.
 
 = Can I see whether an email was actually delivered, opened, or clicked? =
 
@@ -82,7 +82,7 @@ Yes, if you're sending through the Euromail API and have configured a webhook se
 
 = What happens to a failed send? =
 
-It's queued for an automatic retry, with backoff between attempts. You can follow attempts in the log. To resend a failed email manually, you must have enabled body storage before sending.
+With Automatic retries enabled, transient failures can be retried by WP-Cron. API retries reuse the original idempotency key. SMTP does not provide equivalent protection. An uncertain SMTP outcome stops automatic retries. Check the relay log before resending.
 
 == Screenshots ==
 

@@ -32,6 +32,7 @@ test.describe( 'Retry queue via cron (scenario 6)', () => {
 		await page.goto( '/wp-admin/admin.php?page=euromail' );
 		await page.selectOption( '#euromail_backend', 'api' );
 		await page.uncheck( '#euromail_fallback_enabled' );
+		await page.check( 'input[name="euromail_queue_enabled"]' );
 		await page.fill( '#euromail_api_key', 'em_live_e2etest' );
 		await page.uncheck( '#euromail_force_from_enabled' );
 		await page.click( 'input[name="euromail_settings_submit"]' );
@@ -55,7 +56,7 @@ test.describe( 'Retry queue via cron (scenario 6)', () => {
 		// The initial attempt genuinely failed (429) — it is only queued
 		// for a later retry, not delivered — so the Send Test page reports
 		// an error, not success.
-		await expect( page.locator( '.notice-error' ) ).toBeVisible();
+		await expect( page.locator( '.notice-warning' ) ).toContainText( 'queued for an automatic retry' );
 
 		await page.goto( '/wp-admin/admin.php?page=euromail-log' );
 		const firstRow = page.locator( '.wp-list-table tbody tr' ).first();

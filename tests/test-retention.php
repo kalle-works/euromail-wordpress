@@ -75,4 +75,12 @@ class Test_Euromail_Retention extends WP_UnitTestCase {
 			'euromail_prune_logs must be hooked to Euromail_Retention::prune() so wp cron event run works.'
 		);
 	}
+
+	public function test_prunes_old_engagement_and_unknown_rows() {
+		foreach ( array( 'opened', 'clicked', 'unknown' ) as $status ) {
+			$id = $this->insert_row( $status, 45 );
+			Euromail_Retention::prune();
+			$this->assertNull( Euromail_Logger::get( $id ) );
+		}
+	}
 }

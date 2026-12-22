@@ -88,6 +88,22 @@ class Test_Euromail_Admin_Settings_Save extends WP_UnitTestCase {
 		ob_end_clean();
 	}
 
+
+	public function test_secrets_are_write_only_and_can_be_cleared() {
+		foreach ( array( 'api_key', 'smtp_password', 'webhook_secret' ) as $key ) {
+			$name = 'euromail_' . $key;
+			$this->submit_settings( array( $name => 'private-test-value' ) );
+			$this->submit_settings( array( $name => '' ) );
+			$this->assertSame( 'private-test-value', get_option( $name ) );
+			$_POST = array();
+			ob_start();
+			$this->admin->render_settings_page();
+			$this->assertStringNotContainsString( 'private-test-value', ob_get_clean() );
+			$this->submit_settings( array( 'euromail_clear_' . $key => '1' ) );
+			$this->assertFalse( get_option( $name ) );
+		}
+	}
+
 	public function test_force_from_with_invalid_email_is_rejected_without_enabling() {
 		$this->submit_settings(
 			array(
@@ -582,8 +598,8 @@ class Test_Euromail_Admin_Refresh_Status extends WP_UnitTestCase {
 							'delivered',
 							array(
 								array(
-									'type'      => 'delivered',
-									'timestamp' => '2026-01-01T00:00:00Z',
+									'event_type' => 'delivered',
+									'created_at' => '2026-01-01T00:00:00Z',
 								),
 							)
 						)
