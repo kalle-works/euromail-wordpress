@@ -4,7 +4,7 @@ Tags: smtp, email log, woocommerce, email delivery, transactional email
 Requires at least: 5.7
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.0.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -100,6 +100,9 @@ For inline images passed through the WordPress embeds parameter, configure SMTP 
 4. Send Test — confirm your configuration works end to end before relying on it.
 
 == Changelog ==
+
+= 1.0.1 =
+* See CHANGELOG.md for the full list of changes in this release.
 
 = 1.0.0 =
 * Added API and SMTP sending, the delivery log and webhook updates.
