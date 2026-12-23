@@ -147,6 +147,17 @@ class Euromail_Smtp_Backend {
 		}
 
 		foreach ( $email['attachments'] as $attachment ) {
+			if ( isset( $attachment['cid'] ) ) {
+				$mail->addStringEmbeddedImage(
+					base64_decode( $attachment['content'] ), // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
+					$attachment['cid'],
+					$attachment['filename'],
+					$attachment['encoding'],
+					$attachment['content_type'],
+					$attachment['disposition']
+				);
+				continue;
+			}
 			$mail->addStringAttachment(
 				base64_decode( $attachment['content'] ), // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
 				$attachment['filename'],

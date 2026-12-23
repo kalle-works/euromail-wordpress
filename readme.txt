@@ -20,7 +20,7 @@ Select a primary method and optionally a backup. The plugin can switch before se
 
 **Delivery log**
 
-The log shows the recipient, subject, sending method and status. Sent means the sending service accepted the message. Enable automatic retries to queue temporary failures. Manual resend requires a stored message body and access to any original attachment files.
+The log shows the recipient, subject, sending method and status. Sent means the sending service accepted the message. Enable automatic retries to queue temporary failures. For messages sent through the API, each To recipient has an independent delivery record. Manual resend of a failed message requires a stored body and verified original attachments.
 
 **Delivery tracking via webhooks**
 
@@ -82,7 +82,15 @@ Yes, if you're sending through the Euromail API and have configured a webhook se
 
 = What happens to a failed send? =
 
-With Automatic retries enabled, transient failures can be retried by WP-Cron. API retries reuse the original idempotency key. SMTP does not provide equivalent protection. An uncertain SMTP outcome stops automatic retries. Check the relay log before resending.
+With Automatic retries enabled, transient failures can be retried by WP-Cron. Manual resend of a failed message makes a single attempt when automatic retries are off. API retries reuse the original idempotency key. After a lost response, retries stop before the seven-day limit or if the original API key and endpoint cannot be verified. Check the provider log for any message marked Acceptance unknown. SMTP does not provide equivalent protection. An uncertain SMTP outcome stops automatic retries. Check the relay log before resending.
+
+= Can I resend an invoice if the file changed? =
+
+No. The plugin checks the file contents against the original before resending. If the file changed, is missing or predates the verification feature, generate a fresh invoice from the original order. Check the provider log before sending again.
+
+= Can I embed a logo in an email? =
+
+For inline images passed through the WordPress embeds parameter, configure SMTP as the primary or fallback method. API-only setups report an error for these messages. Ordinary file attachments work with either method.
 
 == Screenshots ==
 

@@ -152,7 +152,7 @@ class Euromail_Email_Normalizer {
 			'subject'     => $subject,
 			$body_key     => $message,
 			'headers'     => $custom_headers,
-			'attachments' => self::normalize_attachments( $attachments ),
+			'attachments' => self::normalize_attachments( $attachments, $atts['embeds'] ?? array() ),
 		);
 
 		if ( '' !== $charset && 0 !== strcasecmp( $charset, 'UTF-8' ) ) {
@@ -387,11 +387,12 @@ class Euromail_Email_Normalizer {
 	 * basename($path).
 	 *
 	 * @param string|array $attachments File path(s).
+	 * @param string|array $embeds Inline files keyed by content ID.
 	 * @return array
 	 * @throws Exception When a limit is exceeded or a blocked extension is used.
 	 */
-	private static function normalize_attachments( $attachments ) {
-		if ( empty( $attachments ) ) {
+	private static function normalize_attachments( $attachments, $embeds ) {
+		if ( empty( $attachments ) && empty( $embeds ) ) {
 			return array();
 		}
 
@@ -408,7 +409,30 @@ class Euromail_Email_Normalizer {
 				continue;
 			}
 
-			$paths[ $key ] = $path;
+			$paths[] = array(
+				'path' => $path,
+				'name' => is_string( $key ) ? $key : basename( $path ),
+			);
+		}
+
+		if ( ! is_array( $embeds ) ) {
+			$embeds = preg_split( '/\r\n|\r|\n/', $embeds );
+		}
+		foreach ( $embeds as $key => $path ) {
+			if ( '' === trim( $path ) ) {
+				continue;
+			}
+			$paths[] = apply_filters(
+				'wp_mail_embed_args',
+				array(
+					'path'        => $path,
+					'cid'         => (string) $key,
+					'name'        => basename( $path ),
+					'encoding'    => 'base64',
+					'type'        => '',
+					'disposition' => 'inline',
+				)
+			);
 		}
 
 		if ( count( $paths ) > self::MAX_ATTACHMENTS ) {
@@ -424,12 +448,9 @@ class Euromail_Email_Normalizer {
 		$result      = array();
 		$total_bytes = 0;
 
-		foreach ( $paths as $key => $path ) {
-			if ( ! file_exists( $path ) ) {
-				continue;
-			}
-
-			$filename  = is_string( $key ) ? $key : basename( $path );
+		foreach ( $paths as $file ) {
+			$path      = $file['path'];
+			$filename  = $file['name'];
 			$extension = strtolower( pathinfo( $filename, PATHINFO_EXTENSION ) );
 
 			if ( '' === $extension ) {
@@ -448,7 +469,12 @@ class Euromail_Email_Normalizer {
 				);
 			}
 
-			$size = (int) filesize( $path );
+			$bytes = self::read_attachment( $path );
+			if ( false === $bytes ) {
+				/* translators: %s: attachment filename */
+				throw new Exception( sprintf( __( 'Euromail: cannot read attachment "%s".', 'euromail-smtp-email-api' ), $filename ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+			}
+			$size = strlen( $bytes );
 
 			if ( $size > self::MAX_ATTACHMENT_BYTES ) {
 				throw new Exception(
@@ -472,13 +498,21 @@ class Euromail_Email_Normalizer {
 				);
 			}
 
-			$result[] = array(
+			$attachment = array(
 				'filename'     => $filename,
-				'content_type' => self::detect_content_type( $path, $filename ),
-				'content'      => base64_encode( (string) file_get_contents( $path ) ), // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents, WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
+				'content_type' => ! empty( $file['type'] ) ? $file['type'] : self::detect_content_type( $path, $filename ),
+				'content'      => base64_encode( $bytes ), // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
+				'sha256'       => hash( 'sha256', $bytes ),
 				'path'         => $path,
 				'size'         => $size,
 			);
+			if ( isset( $file['cid'] ) ) {
+				$attachment['cid']         = $file['cid'];
+				$attachment['encoding']    = $file['encoding'];
+				$attachment['disposition'] = $file['disposition'];
+			}
+			$result[] = $attachment;
+			unset( $bytes, $attachment );
 		}
 
 		return $result;
@@ -512,5 +546,18 @@ class Euromail_Email_Normalizer {
 		}
 
 		return empty( $content_type ) ? 'application/octet-stream' : $content_type;
+	}
+
+	/**
+	 * Read a bounded snapshot so the digest and the message use identical bytes.
+	 *
+	 * @param string $path Local attachment path.
+	 * @return string|false
+	 */
+	public static function read_attachment( $path ) {
+		if ( ! is_file( $path ) || ! is_readable( $path ) ) {
+			return false;
+		}
+		return @file_get_contents( $path, false, null, 0, self::MAX_ATTACHMENT_BYTES + 1 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents, WordPress.PHP.NoSilencedErrors.Discouraged
 	}
 }

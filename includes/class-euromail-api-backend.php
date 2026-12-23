@@ -31,16 +31,27 @@ class Euromail_Api_Backend {
 	public function send( array $email, $idempotency_key ) {
 		$sent = $this->get_client()->emails->send( $this->build_params( $email, $idempotency_key ) );
 
-		// The SDK's SentEmail carries two distinct identifiers: ->id (the
-		// API's own uuid for this send — what a webhook event and
-		// emails->get() both identify the email by) and ->messageId (the
-		// SMTP-style Message-ID for display). Both are stored: message_id
-		// for the existing log column's display purpose, api_id so
-		// incoming webhook events can find this row at all.
+		// SDK 1.5 exposes the unwrapped response in raw. Multiple To
+		// recipients have independent IDs and independent webhook streams.
+		$records = isset( $sent->raw[0] ) ? $sent->raw : array( $sent->raw );
+		$copies  = array();
+		foreach ( $records as $index => $record ) {
+			if ( empty( $record['id'] ) || ! is_string( $record['id'] ) ) {
+				throw new UnexpectedValueException( 'Missing API acceptance ID.' );
+			}
+			$copies[] = array(
+				'api_id'     => $record['id'],
+				'message_id' => $record['message_id'] ?? null,
+				'mail_to'    => is_string( $record['to'] ?? null ) ? $record['to'] : ( $email['to'][ $index ] ?? '' ),
+			);
+		}
+		if ( count( $copies ) !== count( $email['to'] ) ) {
+			throw new UnexpectedValueException( 'Incomplete API acceptance list.' );
+		}
 		return array(
-			// phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- the SDK's own SentEmail property name, not ours to rename.
-			'message_id' => isset( $sent->messageId ) ? $sent->messageId : null,
-			'api_id'     => isset( $sent->id ) ? $sent->id : null,
+			'api_id'     => $copies[0]['api_id'],
+			'message_id' => $copies[0]['message_id'],
+			'copies'     => $copies,
 		);
 	}
 

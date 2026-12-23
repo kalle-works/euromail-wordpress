@@ -124,4 +124,9 @@ class Euromail_Settings {
 		return '' !== (string) self::get( 'euromail_smtp_username' )
 			&& '' !== (string) self::get( 'euromail_smtp_password' );
 	}
+
+	/** Bind uncertain API attempts to the original endpoint and credentials. */
+	public static function api_context() {
+		return hash( 'sha256', self::get( 'euromail_api_base_url' ) . "\n" . self::get( 'euromail_api_key' ) );
+	}
 }

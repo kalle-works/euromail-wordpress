@@ -412,10 +412,58 @@ class Test_Euromail_Queue extends WP_UnitTestCase {
 		$id  = $this->insert_queued_row();
 		$row = Euromail_Logger::get( $id );
 		$this->assertTrue( Euromail_Logger::claim_for_retry( $id ) );
-		$this->assertFalse( Euromail_Logger::queue_manual_resend( $row, json_decode( $row['payload'], true ) ) );
+		$this->assertFalse( Euromail_Logger::claim_manual_resend( $row, json_decode( $row['payload'], true ), true ) );
 		Euromail_Logger::update( $id, array( 'updated_at' => gmdate( 'Y-m-d H:i:s', time() - 10 ) ) );
 		$this->assertFalse( Euromail_Logger::claim_for_retry( $id ) );
 		$this->assertSame( 'sending', Euromail_Logger::get( $id )['status'] );
+	}
+
+
+	public function test_overlapping_worker_rechecks_due_time_after_first_worker_requeues() {
+		$id        = $this->insert_queued_row();
+		$threshold = gmdate( 'Y-m-d H:i:s', time() - 900 );
+		$this->assertTrue( Euromail_Logger::claim_for_retry( $id, $threshold ) );
+		Euromail_Logger::update(
+			$id,
+			array(
+				'status'          => 'queued',
+				'next_attempt_at' => gmdate( 'Y-m-d H:i:s', time() + HOUR_IN_SECONDS ),
+			)
+		);
+		$this->assertFalse( Euromail_Logger::claim_for_retry( $id, $threshold ) );
+	}
+
+	public function test_ambiguous_api_requires_original_context_payload_and_unexpired_key() {
+		$cases = array(
+			array( 'api_context' => null ),
+			array( 'api_context' => 'different-account' ),
+			array( 'created_at' => gmdate( 'Y-m-d H:i:s', time() - 9 * DAY_IN_SECONDS ) ),
+			array( 'retry_until' => time() ),
+			array(
+				'payload'    => null,
+				'status'     => 'sending',
+				'updated_at' => '2000-01-01 00:00:00',
+			),
+		);
+		add_filter(
+			'euromail_backends',
+			function () {
+				$this->fail( 'An unverified retry must stop before selecting any backend.' );
+			}
+		);
+		foreach ( $cases as $case ) {
+			$id = $this->insert_queued_row(
+				$case + array(
+					'backend'     => 'api',
+					'api_context' => Euromail_Settings::api_context(),
+				)
+			);
+			Euromail_Queue::process();
+			$row = Euromail_Logger::get( $id );
+			$this->assertSame( 'unknown', $row['status'] );
+			$this->assertNull( $row['payload'] );
+			$this->assertNull( $row['next_attempt_at'] );
+		}
 	}
 
 	public function test_process_only_picks_up_rows_that_are_due() {

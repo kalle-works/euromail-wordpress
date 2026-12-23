@@ -366,7 +366,7 @@ class Euromail_Admin {
 						<td>
 							<label>
 								<input type="checkbox" name="euromail_queue_enabled" value="1" <?php checked( Euromail_Settings::get( 'euromail_queue_enabled' ) ); ?> />
-								<?php esc_html_e( 'Temporarily store message bodies and attachments in the database to retry transient failures. Already queued mail will finish processing.', 'euromail-smtp-email-api' ); ?>
+								<?php esc_html_e( 'Temporarily store message bodies and attachments in the database to retry transient failures. Already queued mail can finish processing. Leave this off for a single manual attempt on failed messages.', 'euromail-smtp-email-api' ); ?>
 							</label>
 						</td>
 					</tr>
@@ -1023,7 +1023,11 @@ class Euromail_Admin {
 				<tr><th scope="row"><?php esc_html_e( 'Next attempt', 'euromail-smtp-email-api' ); ?></th><td><?php echo esc_html( '' !== (string) $row['next_attempt_at'] ? $row['next_attempt_at'] : '—' ); ?></td></tr>
 				<tr><th scope="row"><?php esc_html_e( 'Message ID', 'euromail-smtp-email-api' ); ?></th><td><?php echo esc_html( '' !== (string) $row['message_id'] ? $row['message_id'] : '—' ); ?></td></tr>
 				<tr><th scope="row"><?php esc_html_e( 'API ID', 'euromail-smtp-email-api' ); ?></th><td><?php echo esc_html( '' !== (string) $row['api_id'] ? $row['api_id'] : '—' ); ?></td></tr>
-				<tr><th scope="row"><?php esc_html_e( 'Idempotency key', 'euromail-smtp-email-api' ); ?></th><td><code><?php echo esc_html( $row['idempotency_key'] ); ?></code></td></tr>
+				<?php if ( ! empty( $row['parent_id'] ) ) : ?>
+					<tr><th scope="row"><?php esc_html_e( 'Original submission', 'euromail-smtp-email-api' ); ?></th><td>#<?php echo esc_html( $row['parent_id'] ); ?></td></tr>
+				<?php else : ?>
+					<tr><th scope="row"><?php esc_html_e( 'Idempotency key', 'euromail-smtp-email-api' ); ?></th><td><code><?php echo esc_html( $row['idempotency_key'] ); ?></code></td></tr>
+				<?php endif; ?>
 				<tr><th scope="row"><?php esc_html_e( 'Error', 'euromail-smtp-email-api' ); ?></th><td><?php echo esc_html( '' !== (string) $row['error'] ? $row['error'] : '—' ); ?></td></tr>
 				<tr>
 					<th scope="row"><?php esc_html_e( 'Events', 'euromail-smtp-email-api' ); ?></th>
@@ -1224,52 +1228,8 @@ class Euromail_Admin {
 			);
 		}
 
-		$merged_events = self::merge_events( self::decode_events( $row['events'] ), $api_events );
-		$api_status    = isset( $details->status ) ? (string) $details->status : '';
-		$new_status    = ( '' !== $api_status ) ? Euromail_Status_Promoter::promote( $row['status'], $api_status ) : $row['status'];
-
-		Euromail_Logger::update(
-			$id,
-			array(
-				'status' => $new_status,
-				'events' => wp_json_encode( $merged_events ),
-			)
-		);
-
-		return 'refreshed';
-	}
-
-	/**
-	 * Merge an API-fetched events list into the existing local timeline,
-	 * deduped by type+timestamp, without ever dropping a locally-recorded
-	 * event the API response happens not to include.
-	 *
-	 * @param array $local_events    Row's existing decoded events.
-	 * @param array $incoming_events Newly-fetched events from the API.
-	 * @return array
-	 */
-	private static function merge_events( array $local_events, array $incoming_events ) {
-		$merged = $local_events;
-
-		foreach ( $incoming_events as $incoming ) {
-			$already_present = false;
-
-			foreach ( $merged as $existing ) {
-				if ( isset( $existing['type'], $existing['timestamp'] )
-					&& isset( $incoming['type'], $incoming['timestamp'] )
-					&& $existing['type'] === $incoming['type']
-					&& $existing['timestamp'] === $incoming['timestamp'] ) {
-					$already_present = true;
-					break;
-				}
-			}
-
-			if ( ! $already_present ) {
-				$merged[] = $incoming;
-			}
-		}
-
-		return $merged;
+		$saved = Euromail_Logger::merge_delivery_events( $row, (string) ( $details->status ?? '' ), $api_events );
+		return $saved ? 'refreshed' : 'refresh_failed';
 	}
 
 	/**
@@ -1290,7 +1250,7 @@ class Euromail_Admin {
 			'resend_queued'             => array( 'success', __( 'Resend queued for another attempt.', 'euromail-smtp-email-api' ) ),
 			'resend_failed'             => array( 'error', __( 'Resend did not complete. Check the log and confirm whether the provider accepted the message.', 'euromail-smtp-email-api' ) ),
 			/* translators: %s: attachment filename */
-			'resend_missing_attachment' => array( 'error', __( 'Could not resend this email — attachment "%s" no longer exists and cannot be resent.', 'euromail-smtp-email-api' ) ),
+			'resend_missing_attachment' => array( 'error', __( 'Could not resend this email — attachment "%s" is missing, has changed or cannot be verified. Send a new message with the correct file.', 'euromail-smtp-email-api' ) ),
 			'resend_not_allowed'        => array( 'error', __( 'Resend is unavailable for accepted, uncertain or in-progress messages.', 'euromail-smtp-email-api' ) ),
 			'refreshed'                 => array( 'success', __( 'Status refreshed from Euromail.', 'euromail-smtp-email-api' ) ),
 			'refresh_not_available'     => array( 'error', __( 'Could not refresh status — this entry was not sent through the Euromail API.', 'euromail-smtp-email-api' ) ),
@@ -1366,18 +1326,9 @@ class Euromail_Admin {
 	}
 
 	/**
-	 * Re-queue a log row for an immediate retry attempt: resets attempts to
-	 * 0 (a manual resend gets a fresh full retry budget) and processes it
-	 * synchronously so the admin gets an immediate result instead of
-	 * waiting for the next cron tick. Reuses the row's existing idempotency
-	 * key. An API ID means we already have an accepted submission, even
-	 * when later delivery failed. Reusing its key would only retrieve it.
-	 *
-	 * A 'failed' row's stored payload may be redacted (attachment content
-	 * stripped, per euromail_store_body) rather than absent, so any
-	 * attachment missing its content is re-read fresh from its recorded
-	 * 'path' before resending. If that path no longer exists, the resend is
-	 * refused outright — never silently sent without the attachment.
+	 * Claim the original row before submitting. Messages with retained bodies
+	 * must match the original file digests. Only pending or opted-in retries
+	 * may store the reconstructed attachment content.
 	 *
 	 * @param int $id Log row ID.
 	 * @return string Notice key: 'resent', 'resend_queued', 'resend_failed', 'resend_missing_attachment', or 'resend_not_allowed'.
@@ -1420,11 +1371,13 @@ class Euromail_Admin {
 		}
 
 		// Cron may have claimed this row while we read its attachment files.
-		if ( ! Euromail_Logger::queue_manual_resend( $row, $email ) ) {
+		// Already pending mail may finish even after the setting is disabled.
+		$allow_retry = 'queued' === $row['status'] || Euromail_Settings::get( 'euromail_queue_enabled' );
+		if ( ! Euromail_Logger::claim_manual_resend( $row, $email, $allow_retry ) ) {
 			return 'resend_not_allowed';
 		}
 
-		Euromail_Queue::process_row( $id );
+		Euromail_Queue::process_claimed( $id, $email, $allow_retry );
 
 		$row = Euromail_Logger::get( $id );
 
@@ -1452,17 +1405,17 @@ class Euromail_Admin {
 		}
 
 		foreach ( $email['attachments'] as &$attachment ) {
-			if ( ! empty( $attachment['content'] ) ) {
+			if ( isset( $attachment['content'] ) ) {
+				// Pending retries already carry the original bytes.
 				continue;
 			}
 
-			$path = isset( $attachment['path'] ) ? $attachment['path'] : '';
-
-			if ( '' === $path || ! file_exists( $path ) ) {
-				return isset( $attachment['filename'] ) ? $attachment['filename'] : $path;
+			$bytes = Euromail_Email_Normalizer::read_attachment( $attachment['path'] ?? '' );
+			if ( false === $bytes || strlen( $bytes ) > Euromail_Email_Normalizer::MAX_ATTACHMENT_BYTES ||
+				empty( $attachment['sha256'] ) || hash( 'sha256', $bytes ) !== $attachment['sha256'] ) {
+				return $attachment['filename'] ?? '';
 			}
-
-			$attachment['content'] = base64_encode( (string) file_get_contents( $path ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents, WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
+			$attachment['content'] = base64_encode( $bytes ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
 		}
 		unset( $attachment );
 

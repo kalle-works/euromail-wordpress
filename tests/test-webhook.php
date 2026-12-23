@@ -275,6 +275,102 @@ class Test_Euromail_Webhook_Controller extends WP_UnitTestCase {
 
 	// -- Early-webhook race (unmatched api_id) --
 
+
+
+	public function test_multi_recipient_retry_uses_the_sdk_and_tracks_each_copy() {
+		update_option( 'euromail_webhook_secret', 'shh' );
+		update_option( 'euromail_api_key', 'em_live_mock' );
+		update_option( 'euromail_backend', 'api' );
+		update_option( 'euromail_queue_enabled', '1' );
+		$keys      = array();
+		$intercept = function ( $previous, $args ) use ( &$keys ) {
+			$message = json_decode( $args['body'], true );
+			$keys[]  = $message['idempotency_key'];
+			if ( 1 === count( $keys ) ) {
+				return new WP_Error( 'timeout', 'Lost reply' );
+			}
+			$copies = array();
+			foreach ( $message['to'] as $index => $to ) {
+				$copies[] = array(
+					'id'         => "copy-$index",
+					'message_id' => "message-$index",
+					'to'         => $to,
+				);
+			}
+			return array(
+				'headers'  => array(),
+				'response' => array(
+					'code'    => 202,
+					'message' => 'Accepted',
+				),
+				'body'     => wp_json_encode( array( 'data' => $copies ) ),
+				'cookies'  => array(),
+			);
+		};
+		add_filter( 'pre_http_request', $intercept, 999, 2 );
+		try {
+			$this->assertFalse( wp_mail( array( 'a@example.com', 'b@example.com' ), 'Receipt copies', 'Body' ) );
+			$due = Euromail_Logger::due_queue_ids( 1, '2099-01-01 00:00:00' );
+			$this->assertCount( 1, $due );
+			Euromail_Queue::process_row( $due[0] );
+			$this->assertCount( 2, $keys );
+			$this->assertSame( $keys[0], $keys[1] );
+		} finally {
+			remove_filter( 'pre_http_request', $intercept, 999 );
+		}
+		foreach ( array( 'delivered', 'bounced' ) as $index => $event ) {
+			$body = $this->real_body( $event, "copy-$index" );
+			$this->assertSame( 200, $this->dispatch( $body, $this->sign( $body, 'shh' ), $event )->get_status() );
+		}
+		$first  = Euromail_Logger::get_by_api_id( 'copy-0' );
+		$second = Euromail_Logger::get_by_api_id( 'copy-1' );
+		$this->assertSame( $first['id'], $second['parent_id'] );
+		$this->assertSame( 'a@example.com', $first['mail_to'] );
+		$this->assertSame( 'b@example.com', $second['mail_to'] );
+		$this->assertSame( 'delivered', $first['status'] );
+		$this->assertSame( 'bounced', $second['status'] );
+		$this->assertNull( $second['payload'] );
+	}
+
+	public function test_new_signature_cannot_restart_an_old_event_window() {
+		update_option( 'euromail_webhook_secret', 'shh' );
+		$body = $this->real_body( 'sent', 'missing', array( 'timestamp' => gmdate( 'c', time() - 180 ) ) );
+		$this->assertSame( 200, $this->dispatch( $body, $this->sign( $body, 'shh' ), 'sent' )->get_status() );
+		$body = $this->real_body(
+			'sent',
+			'foreign',
+			array(
+				'metadata' => array(
+					'source' => 'wordpress',
+					'site'   => 'https://other.example.org',
+				),
+			)
+		);
+		$this->assertSame( 200, $this->dispatch( $body, $this->sign( $body, 'shh' ), 'sent' )->get_status() );
+		$local = $this->real_body(
+			'sent',
+			'local',
+			array(
+				'metadata' => array(
+					'source' => 'wordpress',
+					'site'   => home_url(),
+				),
+			)
+		);
+		$this->assertSame( 503, $this->dispatch( $local, $this->sign( $local, 'shh' ), 'sent' )->get_status() );
+	}
+
+	public function test_late_row_receives_a_redelivered_event_only_once() {
+		update_option( 'euromail_webhook_secret', 'shh' );
+		$body = $this->real_body( 'delivered', 'late', array( 'timestamp' => gmdate( 'c' ) ) );
+		$this->assertSame( 503, $this->dispatch( $body, $this->sign( $body, 'shh' ), 'delivered' )->get_status() );
+		$id = $this->insert_row( array( 'api_id' => 'late' ) );
+		foreach ( array( time() - 1, time() ) as $timestamp ) {
+			$this->assertSame( 200, $this->dispatch( $body, $this->sign( $body, 'shh', $timestamp ), 'delivered' )->get_status() );
+		}
+		$this->assertCount( 1, json_decode( Euromail_Logger::get( $id )['events'], true ) );
+	}
+
 	public function test_fresh_unmatched_event_returns_503_so_the_sender_retries() {
 		update_option( 'euromail_webhook_secret', 'shh' );
 

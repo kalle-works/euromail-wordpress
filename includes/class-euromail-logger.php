@@ -40,6 +40,7 @@ class Euromail_Logger {
 
 		$defaults = array(
 			'created_at'      => $now,
+			'retry_until'     => time() + 7 * DAY_IN_SECONDS - 10 * MINUTE_IN_SECONDS,
 			'updated_at'      => $now,
 			'status'          => 'sending',
 			'backend'         => null,
@@ -211,9 +212,10 @@ class Euromail_Logger {
 
 		$affected = $wpdb->query(
 			$wpdb->prepare(
-				'UPDATE ' . self::table_name() . " SET status = 'sending', updated_at = %s WHERE id = %d AND ( status = 'queued' OR ( status = 'sending' AND updated_at <= %s ) )", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
+				'UPDATE ' . self::table_name() . " SET status = 'sending', updated_at = %s WHERE id = %d AND ( ( status = 'queued' AND next_attempt_at <= %s ) OR ( status = 'sending' AND updated_at <= %s ) )", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
 				current_time( 'mysql' ),
 				(int) $id,
+				current_time( 'mysql' ),
 				$stale_sending_before
 			)
 		);
@@ -226,16 +228,17 @@ class Euromail_Logger {
 	 *
 	 * @param array $row   Snapshot before loading any attachment files.
 	 * @param array $email Complete retry payload.
-	 * @return bool Whether the row was scheduled.
+	 * @param bool $allow_retry May this attempt store content for recovery?
+	 * @return bool Whether the caller now owns this attempt.
 	 */
-	public static function queue_manual_resend( array $row, array $email ) {
+	public static function claim_manual_resend( array $row, array $email, $allow_retry ) {
 		global $wpdb;
 
 		if ( ! empty( $row['api_id'] ) || ! in_array( $row['status'], array( 'failed', 'queued' ), true ) ) {
 			return false;
 		}
 
-		$payload = wp_json_encode( $email );
+		$payload = $allow_retry ? wp_json_encode( $email ) : null;
 		if ( false === $payload ) {
 			return false;
 		}
@@ -244,12 +247,12 @@ class Euromail_Logger {
 		return 1 === $wpdb->update(
 			self::table_name(),
 			array(
-				'status'          => 'queued',
+				'status'          => 'sending',
 				'attempts'        => 0,
-				'backend'         => 'api' === $row['backend'] ? 'api' : null,
+				'backend'         => 'queued' === $row['status'] && 'api' === $row['backend'] ? 'api' : null,
 				'error'           => null,
 				'updated_at'      => $now,
-				'next_attempt_at' => $now,
+				'next_attempt_at' => null,
 				'payload'         => $payload,
 			),
 			array(
@@ -260,5 +263,123 @@ class Euromail_Logger {
 				'api_id'     => null,
 			)
 		);
+	}
+
+	/**
+	 * Serialize webhook and manual refresh writes. Do any network I/O before
+	 * taking the lock, then merge against the latest committed row.
+	 *
+	 * @param array  $row Original row.
+	 * @param string $status Incoming delivery status.
+	 * @param array  $events Incoming timeline entries.
+	 * @return bool
+	 */
+	public static function merge_delivery_events( array $row, $status, array $events ) {
+		$lock_key = 'euromail_log_' . $row['id'];
+
+		/**
+		 * Filters the callable used to acquire the per-row lock. Returning
+		 * a non-null callable overrides the real MySQL GET_LOCK() call,
+		 * letting tests exercise the lock-timeout path without real
+		 * concurrency.
+		 *
+		 * @param callable|null $acquire Default null (real GET_LOCK()). Callable signature: function( string $key ): bool.
+		 */
+		$acquire = apply_filters( 'euromail_webhook_lock_acquire', null );
+
+		if ( null === $acquire ) {
+			$acquire = array( self::class, 'acquire_named_lock' );
+		}
+
+		/**
+		 * Filters the callable used to release the per-row lock. See
+		 * euromail_webhook_lock_acquire.
+		 *
+		 * @param callable|null $release Default null (real RELEASE_LOCK()). Callable signature: function( string $key ): void.
+		 */
+		$release = apply_filters( 'euromail_webhook_lock_release', null );
+
+		if ( null === $release ) {
+			$release = array( self::class, 'release_named_lock' );
+		}
+
+		if ( ! call_user_func( $acquire, $lock_key ) ) {
+			return false;
+		}
+
+		try {
+			$current = self::get( $row['id'] );
+			if ( ! $current || $current['api_id'] !== $row['api_id'] ) {
+				return false;
+			}
+			$local   = json_decode( (string) $current['events'], true );
+			$merged  = self::merge_events( is_array( $local ) ? $local : array(), $events );
+			$encoded = wp_json_encode( $merged );
+			return false !== $encoded && self::update(
+				$row['id'],
+				array(
+					'status' => Euromail_Status_Promoter::promote( $current['status'], $status ),
+					'events' => $encoded,
+				)
+			);
+		} finally {
+			call_user_func( $release, $lock_key );
+		}
+	}
+
+	/**
+	 * Acquire a MySQL named lock. The real (non-test) implementation.
+	 *
+	 * @param string $key Lock key.
+	 * @return bool
+	 */
+	public static function acquire_named_lock( $key ) {
+		global $wpdb;
+
+		return 1 === (int) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', $key, 2 ) );
+	}
+
+	/**
+	 * Release a MySQL named lock. The real (non-test) implementation.
+	 *
+	 * @param string $key Lock key.
+	 */
+	public static function release_named_lock( $key ) {
+		global $wpdb;
+
+		$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $key ) );
+	}
+
+	/**
+	 * Merge an API-fetched events list into the existing local timeline,
+	 * deduped by type+timestamp, without ever dropping a locally-recorded
+	 * event the API response happens not to include.
+	 *
+	 * @param array $local_events    Row's existing decoded events.
+	 * @param array $incoming_events Newly-fetched events from the API.
+	 * @return array
+	 */
+	private static function merge_events( array $local_events, array $incoming_events ) {
+		$merged = $local_events;
+
+		foreach ( $incoming_events as $incoming ) {
+			$already_present = false;
+
+			foreach ( $merged as $existing ) {
+				if ( isset( $existing['type'], $existing['timestamp'] )
+					&& isset( $incoming['type'], $incoming['timestamp'] )
+					&& $existing['type'] === $incoming['type']
+					&& $existing['timestamp'] === $incoming['timestamp'] ) {
+					$already_present = true;
+					break;
+				}
+			}
+
+			if ( ! $already_present ) {
+				$merged[] = $incoming;
+			}
+		}
+
+		return $merged;
 	}
 }
