@@ -97,6 +97,16 @@ class Euromail_Settings {
 		return self::is_api_configured() || self::is_smtp_configured();
 	}
 
+	/** Whether the selected primary connection has its required fields. */
+	public static function is_primary_configured() {
+		return 'smtp' === self::get( 'euromail_backend' ) ? self::is_smtp_configured() : self::is_api_configured();
+	}
+
+	/** Whether a default test can use the primary or an enabled fallback. */
+	public static function is_default_configured() {
+		return self::is_primary_configured() || ( self::get( 'euromail_fallback_enabled' ) && self::is_configured() );
+	}
+
 	/**
 	 * Whether the API backend has an API key set.
 	 *
