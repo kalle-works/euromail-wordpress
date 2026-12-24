@@ -38,6 +38,9 @@ class Euromail_Plugin {
 		if ( is_admin() && class_exists( 'Euromail_Admin' ) ) {
 			$admin = new Euromail_Admin();
 			$admin->init();
+
+			$failure_notice = new Euromail_Failure_Notice();
+			$failure_notice->init();
 		}
 
 		if ( is_admin() && class_exists( 'Euromail_Site_Health' ) ) {

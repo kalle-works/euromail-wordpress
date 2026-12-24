@@ -22,6 +22,10 @@ Select a primary method and optionally a backup. The plugin can switch before se
 
 The log shows the recipient, subject, sending method and status. Sent means the sending service accepted the message. Delivered means the recipient's mail server accepted it. When a message bounces or fails, the log shows the reason that was given. Enable automatic retries to queue temporary failures. For messages sent through the API, each To recipient has an independent delivery record. Manual resend of a failed message requires a stored body and verified original attachments.
 
+**Failure notices**
+
+The Dashboard and the Euromail menu show how many recent emails failed, bounced or have an unknown outcome. Opening the log clears the count for you. Bounces from the API need delivery updates to be connected.
+
 **Delivery tracking via webhooks**
 
 For API sends, connect delivery updates with one button to see delivery, failure, open, click, bounce and complaint events. For SMTP, check the relay log for delivery information.
