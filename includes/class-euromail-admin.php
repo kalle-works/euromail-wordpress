@@ -174,8 +174,8 @@ class Euromail_Admin {
 		$smtp_password         = Euromail_Settings::get( 'euromail_smtp_password' );
 		$smtp_password_locked  = defined( 'EUROMAIL_SMTP_PASSWORD' ) && '' !== EUROMAIL_SMTP_PASSWORD;
 		$webhook_secret        = Euromail_Settings::get( 'euromail_webhook_secret' );
-		$webhook_secret_locked = Euromail_Webhook_Connection::is_locked();
-		$webhook_url           = Euromail_Webhook_Connection::url();
+		$webhook_secret_locked = defined( 'EUROMAIL_WEBHOOK_SECRET' ) && '' !== EUROMAIL_WEBHOOK_SECRET;
+		$webhook_url           = rest_url( 'euromail/v1/webhook' );
 
 		?>
 		<div class="wrap">
