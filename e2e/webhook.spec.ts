@@ -30,7 +30,7 @@ async function goToFirstRowDetail( page: Page ) {
 	await page.goto( href );
 }
 
-test( 'a correctly signed delivered webhook updates the log status and events timeline (scenario 5)', async ( { page, request } ) => {
+test( 'the receiving server accepting a message updates the log status and events timeline (scenario 5)', async ( { page, request } ) => {
 	await login( page );
 
 	// Configure the API backend and the webhook secret via the UI.
@@ -62,20 +62,22 @@ test( 'a correctly signed delivered webhook updates the log status and events ti
 	const apiId = await page.locator( 'table.form-table tr', { hasText: 'API ID' } ).locator( 'td' ).innerText();
 	expect( apiId ).not.toBe( '—' );
 
-	// POST a correctly signed "delivered" event for that email, shaped the
+	// POST a correctly signed "sent" event for that email, shaped the
 	// way euromail.dev's own webhook worker actually builds it: "event" for
-	// the event type, "email_id" for the email identifier.
+	// the event type, "email_id" for the email identifier. The service calls
+	// the receiving server's acceptance "sent" and never sends "delivered".
 	const body = JSON.stringify( {
-		event: 'delivered',
+		event: 'sent',
 		email_id: apiId,
 		timestamp: '2026-01-01T00:00:00Z',
+		smtp_response: '250 2.0.0 OK e2e',
 	} );
 
 	const webhookResponse = await request.post( WEBHOOK_URL, {
 		headers: {
 			'Content-Type': 'application/json',
 			'X-Euromail-Signature': sign( body, WEBHOOK_SECRET ),
-			'X-Euromail-Event': 'delivered',
+			'X-Euromail-Event': 'sent',
 		},
 		data: body,
 	} );
@@ -91,8 +93,9 @@ test( 'a correctly signed delivered webhook updates the log status and events ti
 	await expect( page.locator( 'table.form-table tr', { hasText: 'Status' } ).locator( 'td' ) ).toHaveText( 'Delivered' );
 
 	const eventsSection = page.locator( 'table.form-table tr', { hasText: 'Events' } );
-	await expect( eventsSection ).toContainText( 'delivered' );
-	await expect( eventsSection ).toContainText( '2026-01-01T00:00:00Z' );
+	await expect( eventsSection ).toContainText( 'Accepted by the receiving server' );
+	await expect( eventsSection ).toContainText( '2026-01-01 00:00:00' );
+	await expect( eventsSection ).toContainText( '250 2.0.0 OK e2e' );
 } );
 
 test( 'a badly signed webhook is rejected and never changes the log', async ( { page, request } ) => {
@@ -122,7 +125,7 @@ test( 'a badly signed webhook is rejected and never changes the log', async ( { 
 		headers: {
 			'Content-Type': 'application/json',
 			'X-Euromail-Signature': sign( body, 'the-wrong-secret' ),
-			'X-Euromail-Event': 'delivered',
+			'X-Euromail-Event': 'sent',
 		},
 		data: body,
 	} );

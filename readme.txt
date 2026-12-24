@@ -20,11 +20,11 @@ Select a primary method and optionally a backup. The plugin can switch before se
 
 **Delivery log**
 
-The log shows the recipient, subject, sending method and status. Sent means the sending service accepted the message. Enable automatic retries to queue temporary failures. For messages sent through the API, each To recipient has an independent delivery record. Manual resend of a failed message requires a stored body and verified original attachments.
+The log shows the recipient, subject, sending method and status. Sent means the sending service accepted the message. Delivered means the recipient's mail server accepted it. When a message bounces or fails, the log shows the reason that was given. Enable automatic retries to queue temporary failures. For messages sent through the API, each To recipient has an independent delivery record. Manual resend of a failed message requires a stored body and verified original attachments.
 
 **Delivery tracking via webhooks**
 
-For API sends, connect a signed webhook to see delivery, failure, open, click, bounce and complaint events. For SMTP, check the relay log for delivery information.
+For API sends, connect delivery updates with one button to see delivery, failure, open, click, bounce and complaint events. For SMTP, check the relay log for delivery information.
 
 **Site Health integration**
 
@@ -36,7 +36,7 @@ Choose how long to keep log entries and whether to retain message bodies after s
 
 = External services =
 
-The optional [Euromail service](https://euromail.dev/) is operated by kalle.works Oy. When configured for API sending or fallback, it receives the sender and recipient addresses, subject, body, headers, attachments and delivery options when sending. The plugin also contacts the API for key verification, domain information and message status. API calls use your configured API key. If enabled, tracking can record opens and clicks. See the [terms of service](https://euromail.dev/legal/terms-of-service/) and [privacy policy](https://euromail.dev/legal/privacy-policy/).
+The optional [Euromail service](https://euromail.dev/) is operated by kalle.works Oy. When configured for API sending or fallback, it receives the sender and recipient addresses, subject, body, headers, attachments and delivery options when sending. The plugin also contacts the API for key verification, domain information and message status, and to create a webhook when you choose Connect delivery updates. API calls use your configured API key. If enabled, tracking can record opens and clicks. See the [terms of service](https://euromail.dev/legal/terms-of-service/) and [privacy policy](https://euromail.dev/legal/privacy-policy/).
 
 With SMTP, the selected server receives the message and any configured authentication details. You can use another SMTP provider without a Euromail account. Check your provider's terms and privacy policy before enabling it.
 
@@ -56,7 +56,7 @@ If you installed the earlier GitHub ZIP in the `euromail` folder, deactivate it 
    * **SMTP** — enter your SMTP host, port, and credentials, or click "Use Euromail SMTP relay" to fill in Euromail's own relay settings automatically.
 4. Optionally enable **Fallback** for connection or authentication failures before submission. Enable **Automatic retries** only if you want to store pending mail temporarily. This setting defaults to off, including on upgrade.
 5. Send a test email from **Euromail → Send Test** to confirm everything works end to end.
-6. For API delivery updates, add the displayed webhook URL in your EuroMail dashboard. Copy the resulting secret into **Webhook secret** in WordPress.
+6. For API delivery updates, save your API key and choose **Connect delivery updates**. The page shows when the first signed update has arrived. If your key cannot manage webhooks, add the displayed webhook URL in your EuroMail dashboard and copy the resulting secret into **Webhook secret**.
 
 == Frequently Asked Questions ==
 
@@ -78,7 +78,7 @@ With both Automatic retries and Store message body off, new sends log metadata o
 
 = Can I see whether an email was actually delivered, opened, or clicked? =
 
-Yes, if you're sending through the Euromail API and have configured a webhook secret. Delivery, open, click, bounce, and complaint events arrive as signed webhooks and update the log entry's status and timeline in real time. You can also click "Refresh status" on any API-sent log entry to pull the latest status on demand.
+You can see whether the recipient's mail server accepted it, if you're sending through the Euromail API and have connected delivery updates. No sender can see whether it reached the inbox or the spam folder. Delivery, open, click, bounce, and complaint events arrive as signed webhooks and update the log entry's status and timeline in real time. You can also click "Refresh status" on any API-sent log entry to pull the latest status on demand.
 
 = What happens to a failed send? =
 

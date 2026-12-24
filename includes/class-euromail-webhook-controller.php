@@ -11,7 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * Registers POST /wp-json/euromail/v1/webhook and applies incoming delivery
- * events (sent/delivered/bounced/deferred/opened/clicked/complained) to the
+ * events (sent/deferred/bounced/failed/opened/clicked/complained) to the
  * matching log row.
  */
 class Euromail_Webhook_Controller {
@@ -86,6 +86,8 @@ class Euromail_Webhook_Controller {
 			);
 		}
 
+		Euromail_Webhook_Connection::record_received();
+
 		$payload = json_decode( $body, true );
 
 		if ( ! is_array( $payload ) ) {
@@ -121,7 +123,7 @@ class Euromail_Webhook_Controller {
 			'timestamp' => $payload['timestamp'] ?? current_time( 'mysql' ),
 			'raw'       => $payload,
 		);
-		if ( ! Euromail_Logger::merge_delivery_events( $row, $event_type, array( $event ) ) ) {
+		if ( ! Euromail_Logger::merge_delivery_events( $row, Euromail_Delivery_Event::row_status( $event ), array( $event ) ) ) {
 			return new WP_REST_Response(
 				array( 'message' => __( 'Euromail: could not save this delivery update. Please retry.', 'euromail-smtp-email-api' ) ),
 				503
@@ -140,10 +142,10 @@ class Euromail_Webhook_Controller {
 	 * @return WP_REST_Response
 	 */
 	private function handle_unmatched_event( array $payload, $signature ) {
-		$metadata = $payload['metadata'] ?? array();
-		if ( is_string( $metadata['source'] ?? null ) && 0 === strcasecmp( 'WordPress', $metadata['source'] ) &&
-			is_string( $metadata['site'] ?? null ) && '' !== $metadata['site'] &&
-			untrailingslashit( $metadata['site'] ) !== untrailingslashit( home_url() ) ) {
+		// Every current event carries the metadata of its send, null if there
+		// was none. Asking for a retry of mail this site did not send would
+		// count as failures, and ten in a row deactivate the webhook.
+		if ( array_key_exists( 'metadata', $payload ) && ! self::is_own_metadata( $payload['metadata'] ) ) {
 			return new WP_REST_Response( array( 'received' => true ), 200 );
 		}
 
@@ -165,5 +167,17 @@ class Euromail_Webhook_Controller {
 			);
 		}
 		return new WP_REST_Response( array( 'received' => true ), 200 );
+	}
+
+	/**
+	 * Whether this site attached the metadata when it sent the message.
+	 *
+	 * @param mixed $metadata Metadata from a signed event.
+	 * @return bool
+	 */
+	private static function is_own_metadata( $metadata ) {
+		return is_array( $metadata ) &&
+			is_string( $metadata['source'] ?? null ) && 0 === strcasecmp( 'WordPress', $metadata['source'] ) &&
+			is_string( $metadata['site'] ?? null ) && untrailingslashit( $metadata['site'] ) === untrailingslashit( home_url() );
 	}
 }

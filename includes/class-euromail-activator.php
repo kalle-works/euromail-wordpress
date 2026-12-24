@@ -19,16 +19,24 @@ class Euromail_Activator {
 	 *
 	 * @var string
 	 */
-	const DB_VERSION = '1.2.0';
+	const DB_VERSION = '1.3.0';
 
 	/**
 	 * Activation entry point.
 	 */
 	public static function activate() {
-		self::create_log_table();
-		update_option( 'euromail_db_version', self::DB_VERSION );
+		self::upgrade();
 		self::schedule_retention_pruning();
 		self::schedule_retry_queue();
+	}
+
+	/**
+	 * Bring the log up to the current version. Safe to repeat.
+	 */
+	public static function upgrade() {
+		self::create_log_table();
+		Euromail_Logger::promote_confirmed_rows();
+		update_option( 'euromail_db_version', self::DB_VERSION );
 	}
 
 	/**
@@ -54,9 +62,9 @@ class Euromail_Activator {
 
 	/**
 	 * Create (or upgrade) the {$wpdb->prefix}euromail_log table via dbDelta().
-	 * Public: also called by Euromail_Plugin's runtime migration guard for
-	 * a site updated in place (no deactivate/reactivate cycle), not only
-	 * from activate(). dbDelta() only adds what's missing, so calling it
+	 * Reached through upgrade(), from activate() and from Euromail_Plugin's
+	 * runtime migration guard for a site updated in place (no
+	 * deactivate/reactivate cycle). dbDelta() only adds what's missing, so calling it
 	 * again on an already-current table is a safe no-op.
 	 */
 	public static function create_log_table() {

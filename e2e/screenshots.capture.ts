@@ -37,7 +37,7 @@ async function apiIdFor( page: Page, recipientHint: string ): Promise<string> {
 }
 
 async function postWebhook( request: any, event: string, apiId: string ) {
-	const body = JSON.stringify( { event, email_id: apiId, timestamp: new Date().toISOString() } );
+	const body = JSON.stringify( { event, email_id: apiId, timestamp: new Date().toISOString(), smtp_response: '250 2.0.0 OK' } );
 	const response = await request.post( WEBHOOK_URL, {
 		headers: { 'Content-Type': 'application/json', 'X-Euromail-Signature': sign( body, WEBHOOK_SECRET ) },
 		data: body,
@@ -68,13 +68,14 @@ test( 'capture wordpress.org listing screenshots', async ( { page, request } ) =
 	await page.uncheck( '#euromail_force_from_enabled' );
 	await page.fill( '#euromail_api_key', 'em_live_e2etest' );
 	await page.check( '#euromail_fallback_enabled' );
+	await page.check( 'input[name="euromail_queue_enabled"]' );
 	await page.fill( '#euromail_webhook_secret', WEBHOOK_SECRET );
 	await page.click( 'input[name="euromail_settings_submit"]' );
 	await page.waitForLoadState( 'networkidle' );
 	await page.waitForTimeout( 300 );
 	await page.screenshot( { path: path.join( OUTPUT_DIR, 'screenshot-1.png' ), fullPage: true } );
 
-	// --- Row 1: sent, then promoted to delivered via two webhook events (for a fuller timeline). ---
+	// --- Row 1: accepted by the receiving server, then opened. ---
 	await page.goto( '/wp-admin/admin.php?page=euromail-test' );
 	await page.fill( '#euromail_test_to', 'amelia@example.com' );
 	await page.click( 'input[name="euromail_send_test_submit"]' );
@@ -82,14 +83,14 @@ test( 'capture wordpress.org listing screenshots', async ( { page, request } ) =
 
 	const apiId1 = await apiIdFor( page, 'amelia@example.com' );
 	await postWebhook( request, 'sent', apiId1 );
-	await postWebhook( request, 'delivered', apiId1 );
+	await postWebhook( request, 'opened', apiId1 );
 
 	// --- Row 2: queued, via a simulated rate limit. ---
 	await request.post( `${ MOCK_API_URL }/_mode`, { data: { status: 429 } } );
 	await page.goto( '/wp-admin/admin.php?page=euromail-test' );
 	await page.fill( '#euromail_test_to', 'ben@example.com' );
 	await page.click( 'input[name="euromail_send_test_submit"]' );
-	await page.waitForSelector( '.notice-error' );
+	await page.waitForSelector( '.notice-warning' );
 	await request.post( `${ MOCK_API_URL }/_mode`, { data: { status: 200 } } );
 
 	// --- Row 3: a plain successful send. ---
@@ -98,7 +99,7 @@ test( 'capture wordpress.org listing screenshots', async ( { page, request } ) =
 	await page.click( 'input[name="euromail_send_test_submit"]' );
 	await page.waitForSelector( '.notice-success' );
 
-	// --- Screenshot 2: Log list, mixed statuses (Sent / Queued / Delivered). ---
+	// --- Screenshot 2: Log list, mixed statuses (Sent / Queued / Opened). ---
 	await page.goto( '/wp-admin/admin.php?page=euromail-log' );
 	await page.waitForLoadState( 'networkidle' );
 	await page.waitForTimeout( 300 );
