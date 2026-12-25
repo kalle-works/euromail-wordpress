@@ -224,7 +224,9 @@ class Euromail_Log_Table extends WP_List_Table {
 				return '' !== (string) $item['backend'] ? esc_html( $item['backend'] ) : '&#8212;';
 
 			case 'status':
-				return esc_html( self::status_label( $item['status'] ) );
+				$reason = self::failure_reason( $item );
+				return esc_html( self::status_label( $item['status'] ) ) .
+					( '' !== $reason ? '<br /><span class="description">' . esc_html( wp_html_excerpt( $reason, 140, '…' ) ) . '</span>' : '' );
 
 			case 'created_at':
 			case 'mail_to':
@@ -234,6 +236,23 @@ class Euromail_Log_Table extends WP_List_Table {
 			default:
 				return isset( $item[ $column_name ] ) ? esc_html( $item[ $column_name ] ) : '';
 		}
+	}
+
+	/**
+	 * Why a message that did not arrive failed, if the log knows.
+	 *
+	 * @param array $row Stored log entry.
+	 * @return string
+	 */
+	public static function failure_reason( array $row ) {
+		if ( ! in_array( $row['status'], array( 'failed', 'bounced', 'queued', 'unknown' ), true ) ) {
+			return '';
+		}
+
+		$events = json_decode( (string) ( $row['events'] ?? '' ), true );
+		$reason = Euromail_Delivery_Event::failure_reason( is_array( $events ) ? $events : array() );
+
+		return '' !== $reason ? $reason : (string) ( $row['error'] ?? '' );
 	}
 
 	public function prepare_items() {

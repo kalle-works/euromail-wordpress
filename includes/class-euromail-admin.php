@@ -148,6 +148,8 @@ class Euromail_Admin {
 
 		if ( isset( $_POST['euromail_settings_submit'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
 			$this->save_settings(); // Verifies euromail_settings_nonce itself before doing anything.
+		} elseif ( isset( $_POST['euromail_connect_webhook'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			$this->connect_webhook(); // Verifies euromail_connect_nonce itself before doing anything.
 		}
 
 		$api_key               = Euromail_Settings::get( 'euromail_api_key' );
@@ -335,6 +337,22 @@ class Euromail_Admin {
 						</td>
 					</tr>
 					<tr>
+						<th scope="row"><?php esc_html_e( 'Delivery updates', 'euromail-smtp-email-api' ); ?></th>
+						<td id="euromail-delivery-updates">
+							<p><?php echo esc_html( self::webhook_state( '' !== $webhook_secret ) ); ?></p>
+							<?php if ( ! $webhook_secret_locked && EUROMAIL_SDK_LOADED && '' !== $api_key ) : ?>
+								<p>
+									<button type="submit" class="button" form="euromail-connect-webhook" name="euromail_connect_webhook" value="1">
+										<?php '' === $webhook_secret ? esc_html_e( 'Connect delivery updates', 'euromail-smtp-email-api' ) : esc_html_e( 'Reconnect delivery updates', 'euromail-smtp-email-api' ); ?>
+									</button>
+								</p>
+								<p class="description"><?php esc_html_e( 'Creates the webhook in your Euromail account with the saved API key and stores its secret here. Save other changes on this page first.', 'euromail-smtp-email-api' ); ?></p>
+							<?php elseif ( ! $webhook_secret_locked ) : ?>
+								<p class="description"><?php esc_html_e( 'Save an API key to connect automatically.', 'euromail-smtp-email-api' ); ?></p>
+							<?php endif; ?>
+						</td>
+					</tr>
+					<tr>
 						<th scope="row"><label for="euromail_webhook_secret"><?php esc_html_e( 'Webhook secret', 'euromail-smtp-email-api' ); ?></label></th>
 						<td>
 							<input type="password"
@@ -351,7 +369,7 @@ class Euromail_Admin {
 								<p class="description"><?php esc_html_e( 'Defined in wp-config.php.', 'euromail-smtp-email-api' ); ?></p>
 							<?php endif; ?>
 							<p class="description">
-								<?php esc_html_e( 'Add this URL in the EuroMail dashboard and paste the resulting secret above for API delivery updates.', 'euromail-smtp-email-api' ); ?>
+								<?php esc_html_e( 'To connect by hand, add this URL in the EuroMail dashboard and paste the resulting secret above.', 'euromail-smtp-email-api' ); ?>
 								<br />
 								<code id="euromail-webhook-url"><?php echo esc_html( $webhook_url ); ?></code>
 							</p>
@@ -393,6 +411,11 @@ class Euromail_Admin {
 				<p class="submit">
 					<input type="submit" name="euromail_settings_submit" class="button-primary" value="<?php esc_attr_e( 'Save changes', 'euromail-smtp-email-api' ); ?>" />
 				</p>
+			</form>
+
+			<?php // Separate from the settings form, so Enter in a field there still saves. ?>
+			<form method="post" action="" id="euromail-connect-webhook">
+				<?php wp_nonce_field( 'euromail_connect_webhook', 'euromail_connect_nonce' ); ?>
 			</form>
 		</div>
 		<?php
@@ -499,6 +522,50 @@ class Euromail_Admin {
 		update_option( 'euromail_delete_data_on_uninstall', self::bool_option( isset( $_POST['euromail_delete_data_on_uninstall'] ) ) );
 
 		add_settings_error( 'euromail_settings', 'euromail_settings_saved', __( 'Settings saved.', 'euromail-smtp-email-api' ), 'updated' );
+	}
+
+	/**
+	 * Handle the "Connect delivery updates" button.
+	 */
+	private function connect_webhook() {
+		if ( ! isset( $_POST['euromail_connect_nonce'] )
+			|| ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['euromail_connect_nonce'] ) ), 'euromail_connect_webhook' ) ) {
+			return;
+		}
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+
+		$result = Euromail_Webhook_Connection::connect();
+
+		if ( is_wp_error( $result ) ) {
+			add_settings_error( 'euromail_settings', 'euromail_webhook', $result->get_error_message(), 'error' );
+			return;
+		}
+
+		add_settings_error( 'euromail_settings', 'euromail_webhook', __( 'Webhook created. Reload this page in a minute to see whether the test update arrived.', 'euromail-smtp-email-api' ), 'updated' );
+	}
+
+	/**
+	 * Say only what has been observed: a saved secret does not prove that
+	 * updates reach this site.
+	 *
+	 * @param bool $has_secret Whether a webhook secret is configured.
+	 * @return string
+	 */
+	private static function webhook_state( $has_secret ) {
+		if ( ! $has_secret ) {
+			return __( 'Not connected. The log shows that Euromail accepted a message, but not what happened next.', 'euromail-smtp-email-api' );
+		}
+
+		$last = Euromail_Webhook_Connection::last_received();
+		if ( ! $last ) {
+			return __( 'A secret is saved, but no signed update has arrived yet. If this does not change after a test email, check that your site accepts requests from the internet.', 'euromail-smtp-email-api' );
+		}
+
+		/* translators: %s: date and time in the site timezone */
+		return sprintf( __( 'Working. The latest signed update arrived %s.', 'euromail-smtp-email-api' ), wp_date( 'Y-m-d H:i', $last ) );
 	}
 
 	/**
@@ -1036,18 +1103,26 @@ class Euromail_Admin {
 						<?php if ( empty( $events ) ) : ?>
 							<em><?php esc_html_e( 'No events recorded.', 'euromail-smtp-email-api' ); ?></em>
 						<?php else : ?>
-							<table class="widefat striped" style="max-width: 480px;">
+							<table class="widefat striped" style="max-width: 960px;">
 								<thead>
 									<tr>
-										<th><?php esc_html_e( 'Type', 'euromail-smtp-email-api' ); ?></th>
-										<th><?php esc_html_e( 'Timestamp', 'euromail-smtp-email-api' ); ?></th>
+										<th><?php esc_html_e( 'Time', 'euromail-smtp-email-api' ); ?></th>
+										<th><?php esc_html_e( 'Event', 'euromail-smtp-email-api' ); ?></th>
+										<th><?php esc_html_e( 'Details', 'euromail-smtp-email-api' ); ?></th>
 									</tr>
 								</thead>
 								<tbody>
-									<?php foreach ( $events as $event ) : ?>
+									<?php foreach ( Euromail_Delivery_Event::chronological( $events ) as $event ) : ?>
+										<?php $copy_type = Euromail_Delivery_Event::copy_type( $event ); ?>
 										<tr>
-											<td><?php echo esc_html( isset( $event['type'] ) ? $event['type'] : '' ); ?></td>
-											<td><?php echo esc_html( isset( $event['timestamp'] ) ? $event['timestamp'] : '' ); ?></td>
+											<td><?php echo esc_html( Euromail_Delivery_Event::local_time( $event ) ); ?></td>
+											<td>
+												<?php echo esc_html( Euromail_Delivery_Event::label( $event ) ); ?>
+												<?php if ( '' !== $copy_type ) : ?>
+													<br /><span class="description"><?php echo esc_html( strtoupper( $copy_type ) . ': ' . Euromail_Delivery_Event::copy_recipient( $event ) ); ?></span>
+												<?php endif; ?>
+											</td>
+											<td style="overflow-wrap: anywhere;"><?php echo esc_html( Euromail_Delivery_Event::detail( $event ) ); ?></td>
 										</tr>
 									<?php endforeach; ?>
 								</tbody>
@@ -1218,6 +1293,8 @@ class Euromail_Admin {
 		}
 
 		$api_events = array();
+		$status     = Euromail_Delivery_Event::log_status( (string) ( $details->status ?? '' ) );
+		$record     = $details->raw['email'] ?? array();
 
 		foreach ( (array) $details->events as $event ) {
 			$event        = (array) $event;
@@ -1226,9 +1303,23 @@ class Euromail_Admin {
 				'timestamp' => isset( $event['timestamp'] ) ? $event['timestamp'] : ( isset( $event['created_at'] ) ? $event['created_at'] : '' ),
 				'raw'       => $event,
 			);
+			$index        = count( $api_events ) - 1;
+			$row_status   = Euromail_Delivery_Event::row_status( $api_events[ $index ] );
+
+			// The API keeps the receiving server's reply on the email, not on
+			// the event. Webhooks carry both together, so store it that way.
+			if ( 'delivered' === $row_status ) {
+				$api_events[ $index ]['raw'] += array( 'smtp_response' => $record['smtp_response'] ?? null );
+			} elseif ( in_array( $row_status, array( 'bounced', 'failed' ), true ) ) {
+				$api_events[ $index ]['raw'] += array( 'reason' => $record['error_message'] ?? null );
+			}
+
+			// Bounces, complaints and opens after acceptance may leave the
+			// email's own status at 'sent'.
+			$status = Euromail_Status_Promoter::promote( $status, $row_status );
 		}
 
-		$saved = Euromail_Logger::merge_delivery_events( $row, (string) ( $details->status ?? '' ), $api_events );
+		$saved = Euromail_Logger::merge_delivery_events( $row, $status, $api_events );
 		return $saved ? 'refreshed' : 'refresh_failed';
 	}
 

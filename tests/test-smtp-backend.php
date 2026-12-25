@@ -119,6 +119,22 @@ class Test_Euromail_Smtp_Backend extends WP_UnitTestCase {
 		}
 	}
 
+	/** PHPMailer's own parser raises a notice here without the IMAP extension, which PHPUnit turns into a failure. */
+	public function test_reads_names_and_skips_invalid_addresses() {
+		list( $backend, $holder ) = $this->make_backend_and_holder();
+		$backend->send(
+			$this->base_email(
+				array(
+					'to'       => array( '"Virtanen, Aino" <aino@example.com>', 'not-an-address', '<bare@example.com>' ),
+					'reply_to' => 'First <a@example.com>, "Last, B" <b@example.com>',
+				)
+			),
+			'idem-key'
+		);
+		$this->assertSame( array( array( 'aino@example.com', 'Virtanen, Aino' ), array( 'bare@example.com', '' ) ), $holder->mailer->getToAddresses() );
+		$this->assertSame( array( array( 'a@example.com', 'First' ), array( 'b@example.com', 'Last, B' ) ), array_values( $holder->mailer->getReplyToAddresses() ) );
+	}
+
 	public function test_maps_from_to_cc_bcc_reply_to_and_subject() {
 		list( $backend, $holder ) = $this->make_backend_and_holder();
 

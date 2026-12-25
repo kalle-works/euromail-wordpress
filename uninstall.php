@@ -34,6 +34,7 @@ $euromail_options = array(
 	'euromail_log_retention_days',
 	'euromail_queue_enabled',
 	'euromail_webhook_secret',
+	'euromail_webhook_last_received',
 	'euromail_store_body',
 	'euromail_delete_data_on_uninstall',
 	'euromail_smtp_host',

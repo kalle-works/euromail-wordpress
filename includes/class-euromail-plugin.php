@@ -61,8 +61,7 @@ class Euromail_Plugin {
 			return;
 		}
 
-		Euromail_Activator::create_log_table();
-		update_option( 'euromail_db_version', Euromail_Activator::DB_VERSION );
+		Euromail_Activator::upgrade();
 	}
 
 	/**

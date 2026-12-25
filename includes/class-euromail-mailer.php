@@ -174,7 +174,7 @@ class Euromail_Mailer {
 				// A backend (or the SDK/HTTP/SMTP layer beneath it) may
 				// throw anything, including Errors, not just Exceptions.
 				// wp_mail() must never fatal because of it.
-				$last_error = sprintf( '%s: %s %s', $name, $e->getCode(), $e->getMessage() );
+				$last_error = $name . ': ' . ( $e->getCode() ? $e->getCode() . ' ' : '' ) . $e->getMessage();
 
 				// Only a known pre-submission failure permits switching providers.
 				// API replays must use the same idempotency key and API transport.
