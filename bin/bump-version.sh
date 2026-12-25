@@ -49,7 +49,15 @@ assert_contains euromail.php "define( 'EUROMAIL_VERSION', '${VERSION}' );"
 perl -pi -e "s/^Stable tag:\s*.*/Stable tag: ${VERSION}/" readme.txt
 assert_contains readme.txt "Stable tag: ${VERSION}"
 
-perl -pi -e "s/== Changelog ==/== Changelog ==\n\n= ${VERSION} =\n* See CHANGELOG.md for the full list of changes in this release./" readme.txt
+# WordPress.org shows this changelog to site owners, and CHANGELOG.md is not in
+# the plugin package. A pull request that changes the plugin describes the change
+# under "= Unreleased =" at the top of the changelog; the release renames that
+# heading. Without one, the entry links to the release notes instead.
+if grep -qx '= Unreleased =' readme.txt; then
+	perl -pi -e "s/^= Unreleased =\$/= ${VERSION} =/" readme.txt
+else
+	perl -pi -e "s{^== Changelog ==\$}{== Changelog ==\n\n= ${VERSION} =\n* See the [release notes](https://github.com/kalle-works/euromail-wordpress/releases/tag/v${VERSION}).}" readme.txt
+fi
 assert_contains readme.txt "= ${VERSION} ="
 
 # package.json's own "version" isn't published anywhere, but keeping it in

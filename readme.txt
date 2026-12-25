@@ -106,13 +106,18 @@ For inline images passed through the WordPress embeds parameter, configure SMTP 
 == Changelog ==
 
 = 1.2.0 =
-* See CHANGELOG.md for the full list of changes in this release.
+* New: the Dashboard and the Euromail menu show how many recent emails failed, bounced or have an unknown outcome.
 
 = 1.1.0 =
-* See CHANGELOG.md for the full list of changes in this release.
+* New: connect delivery updates with one button.
+* New: the log shows why an email failed or bounced.
+* Fixed: emails accepted by the recipient's mail server now show as Delivered.
+* Fixed: a bounce for a CC or BCC recipient no longer marks the main recipient's email as failed.
 
 = 1.0.1 =
-* See CHANGELOG.md for the full list of changes in this release.
+* Each To recipient has a separate delivery record for emails sent through the API.
+* Manual resends check that the original attachments are unchanged.
+* The backup method is no longer used after an API timeout, to avoid sending the same email twice.
 
 = 1.0.0 =
 * Added API and SMTP sending, the delivery log and webhook updates.
