@@ -59,6 +59,7 @@ if ( is_admin() ) {
 	require_once EUROMAIL_PLUGIN_DIR . 'includes/class-euromail-admin.php';
 	require_once EUROMAIL_PLUGIN_DIR . 'includes/class-euromail-log-table.php';
 	require_once EUROMAIL_PLUGIN_DIR . 'includes/class-euromail-site-health.php';
+	require_once EUROMAIL_PLUGIN_DIR . 'includes/class-euromail-failure-notice.php';
 }
 
 require_once EUROMAIL_PLUGIN_DIR . 'includes/class-euromail-activator.php';

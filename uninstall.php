@@ -48,3 +48,5 @@ $euromail_options = array(
 foreach ( $euromail_options as $euromail_option ) {
 	delete_option( $euromail_option );
 }
+
+delete_metadata( 'user', 0, $wpdb->get_blog_prefix() . 'euromail_failures_seen', '', true );
