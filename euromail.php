@@ -45,6 +45,7 @@ require_once EUROMAIL_PLUGIN_DIR . 'includes/class-euromail-retention.php';
 require_once EUROMAIL_PLUGIN_DIR . 'includes/class-euromail-smtp-exception.php';
 require_once EUROMAIL_PLUGIN_DIR . 'includes/class-euromail-smtp-backend.php';
 require_once EUROMAIL_PLUGIN_DIR . 'includes/class-euromail-email-normalizer.php';
+require_once EUROMAIL_PLUGIN_DIR . 'includes/class-euromail-woocommerce.php';
 require_once EUROMAIL_PLUGIN_DIR . 'includes/class-euromail-mailer.php';
 require_once EUROMAIL_PLUGIN_DIR . 'includes/class-euromail-queue.php';
 require_once EUROMAIL_PLUGIN_DIR . 'includes/class-euromail-webhook-connection.php';

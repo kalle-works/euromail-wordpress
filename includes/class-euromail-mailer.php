@@ -23,6 +23,8 @@ class Euromail_Mailer {
 	 * @return mixed True on success, false on failure, or null to let core wp_mail() proceed.
 	 */
 	public function pre_wp_mail( $null, array $atts ) { // phpcs:ignore Universal.NamingConventions.NoReservedKeywordParameterNames.nullFound -- matches the pre_wp_mail filter's own parameter name in WordPress core.
+		$order_columns = Euromail_WooCommerce::take_order_columns();
+
 		if ( null !== $null ) {
 			return $null;
 		}
@@ -35,7 +37,7 @@ class Euromail_Mailer {
 		try {
 			$email = Euromail_Email_Normalizer::normalize( $atts );
 		} catch ( Exception $e ) {
-			$this->log_normalize_failure( $atts, $e );
+			$this->log_normalize_failure( $atts, $e, $order_columns );
 			do_action( 'wp_mail_failed', new WP_Error( 'euromail_normalize_failed', $e->getMessage() ) );
 
 			return false;
@@ -60,7 +62,7 @@ class Euromail_Mailer {
 				'mail_to'         => implode( ', ', $email['to'] ),
 				'subject'         => $email['subject'],
 				'payload'         => $payload,
-			)
+			) + $order_columns
 		);
 
 		$result = $this->attempt_send( $email, $idempotency_key, $log_id );
@@ -288,9 +290,10 @@ class Euromail_Mailer {
 		);
 		if ( count( $result['copies'] ) > 1 ) {
 			$fields['mail_to'] = $result['copies'][0]['mail_to'];
+			$order_columns     = array_filter( array_intersect_key( (array) Euromail_Logger::get( $log_id ), array_flip( array( 'order_id', 'email_type' ) ) ) );
 			foreach ( array_slice( $result['copies'], 1 ) as $copy ) {
 				$child = Euromail_Logger::create(
-					$copy + array(
+					$copy + $order_columns + array(
 						'status'    => 'sent',
 						'backend'   => 'api',
 						'parent_id' => $log_id,
@@ -363,10 +366,11 @@ class Euromail_Mailer {
 	 * Record a log row for an email that failed to normalize, before any
 	 * backend was attempted.
 	 *
-	 * @param array     $atts Raw wp_mail() arguments.
-	 * @param Exception $e    The normalizer exception.
+	 * @param array     $atts          Raw wp_mail() arguments.
+	 * @param Exception $e             The normalizer exception.
+	 * @param array     $order_columns Link to a WooCommerce order, if any.
 	 */
-	private function log_normalize_failure( array $atts, Exception $e ) {
+	private function log_normalize_failure( array $atts, Exception $e, array $order_columns ) {
 		$to = isset( $atts['to'] ) ? $atts['to'] : '';
 
 		Euromail_Logger::create(
@@ -378,7 +382,7 @@ class Euromail_Mailer {
 				'subject'         => isset( $atts['subject'] ) ? (string) $atts['subject'] : '',
 				'error'           => $e->getMessage(),
 				'attempts'        => 1,
-			)
+			) + $order_columns
 		);
 	}
 
