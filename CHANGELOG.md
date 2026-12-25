@@ -1,3 +1,9 @@
+## [1.2.0](https://github.com/kalle-works/euromail-wordpress/compare/v1.1.0...v1.2.0) (2026-12-25)
+
+### Features
+
+* tell administrators when emails fail ([#15](https://github.com/kalle-works/euromail-wordpress/issues/15)) ([005250f](https://github.com/kalle-works/euromail-wordpress/commit/005250fda9e1e890b4237a0d5b5597d730f3f395))
+
 ## [1.1.0](https://github.com/kalle-works/euromail-wordpress/compare/v1.0.1...v1.1.0) (2026-12-25)
 
 ### Features
