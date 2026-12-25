@@ -1086,6 +1086,10 @@ class Euromail_Admin {
 				<tr><th scope="row"><?php esc_html_e( 'From', 'euromail-smtp-email-api' ); ?></th><td><?php echo esc_html( $row['mail_from'] ); ?></td></tr>
 				<tr><th scope="row"><?php esc_html_e( 'To', 'euromail-smtp-email-api' ); ?></th><td><?php echo esc_html( $row['mail_to'] ); ?></td></tr>
 				<tr><th scope="row"><?php esc_html_e( 'Subject', 'euromail-smtp-email-api' ); ?></th><td><?php echo esc_html( $row['subject'] ); ?></td></tr>
+				<?php $order = ! empty( $row['order_id'] ) && function_exists( 'wc_get_order' ) ? wc_get_order( $row['order_id'] ) : null; ?>
+				<?php if ( $order ) : ?>
+					<tr><th scope="row"><?php esc_html_e( 'Order', 'euromail-smtp-email-api' ); ?></th><td><a href="<?php echo esc_url( $order->get_edit_order_url() ); ?>">#<?php echo esc_html( $order->get_order_number() ); ?></a></td></tr>
+				<?php endif; ?>
 				<tr><th scope="row"><?php esc_html_e( 'Attempts', 'euromail-smtp-email-api' ); ?></th><td><?php echo esc_html( $row['attempts'] ); ?></td></tr>
 				<tr><th scope="row"><?php esc_html_e( 'Next attempt', 'euromail-smtp-email-api' ); ?></th><td><?php echo esc_html( '' !== (string) $row['next_attempt_at'] ? $row['next_attempt_at'] : '—' ); ?></td></tr>
 				<tr><th scope="row"><?php esc_html_e( 'Message ID', 'euromail-smtp-email-api' ); ?></th><td><?php echo esc_html( '' !== (string) $row['message_id'] ? $row['message_id'] : '—' ); ?></td></tr>

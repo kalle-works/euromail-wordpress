@@ -19,7 +19,7 @@ class Euromail_Activator {
 	 *
 	 * @var string
 	 */
-	const DB_VERSION = '1.3.0';
+	const DB_VERSION = '1.4.0';
 
 	/**
 	 * Activation entry point.
@@ -82,6 +82,8 @@ class Euromail_Activator {
 			message_id VARCHAR(255) DEFAULT NULL,
 			api_id VARCHAR(64) DEFAULT NULL,
 			parent_id BIGINT UNSIGNED DEFAULT NULL,
+			order_id BIGINT UNSIGNED DEFAULT NULL,
+			email_type VARCHAR(100) DEFAULT NULL,
 			api_context CHAR(64) DEFAULT NULL,
 			retry_until BIGINT UNSIGNED DEFAULT NULL,
 			idempotency_key CHAR(36) NOT NULL,
@@ -98,6 +100,7 @@ class Euromail_Activator {
 			KEY status (status),
 			KEY message_id (message_id),
 			KEY api_id (api_id),
+			KEY order_id (order_id),
 			UNIQUE KEY idempotency_key (idempotency_key),
 			KEY next_attempt_at (next_attempt_at)
 		) $charset_collate;";

@@ -22,6 +22,10 @@ Select a primary method and optionally a backup. The plugin can switch before se
 
 The log shows the recipient, subject, sending method and status. Sent means the sending service accepted the message. Delivered means the recipient's mail server accepted it. When a message bounces or fails, the log shows the reason that was given. Enable automatic retries to queue temporary failures. For messages sent through the API, each To recipient has an independent delivery record. Manual resend of a failed message requires a stored body and verified original attachments.
 
+**Delivery status on WooCommerce orders**
+
+Each order lists its emails and what happened to them. When a message bounces, the order shows the reason and what to do next. Delivered and Bounced need API sending with delivery updates connected. With SMTP the order shows whether the server took the message. Emails sent before you installed this version are not linked to orders.
+
 **Failure notices**
 
 The Dashboard and the Euromail menu show how many recent emails failed, bounced or have an unknown outcome. Opening the log clears the count for you. Bounces from the API need delivery updates to be connected.
@@ -104,6 +108,9 @@ For inline images passed through the WordPress embeds parameter, configure SMTP 
 4. Send Test — confirm your configuration works end to end before relying on it.
 
 == Changelog ==
+
+= Unreleased =
+* New: WooCommerce orders show what happened to each order email, such as Delivered or Bounced, and what to do next.
 
 = 1.2.0 =
 * New: the Dashboard and the Euromail menu show how many recent emails failed, bounced or have an unknown outcome.
