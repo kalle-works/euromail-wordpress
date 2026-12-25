@@ -89,6 +89,31 @@ class Test_Euromail_Admin_Settings_Save extends WP_UnitTestCase {
 	}
 
 
+
+	public function test_default_test_link_requires_an_active_connection() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		update_option( 'euromail_backend', 'smtp' );
+		delete_option( 'euromail_smtp_host' );
+		update_option( 'euromail_api_key', 'em_test_unused' );
+		update_option( 'euromail_fallback_enabled', false );
+		ob_start();
+		$this->admin->render_settings_page();
+		$html = ob_get_clean();
+		$this->assertStringContainsString( 'Enter your SMTP host', $html );
+		$this->assertStringNotContainsString( 'Send a test with saved settings', $html );
+
+		ob_start();
+		$this->admin->render_send_test_page();
+		$this->assertStringContainsString( 'default connection is incomplete', ob_get_clean() );
+
+		update_option( 'euromail_fallback_enabled', true );
+		ob_start();
+		$this->admin->render_settings_page();
+		$html = ob_get_clean();
+		$this->assertStringContainsString( 'Only the fallback is configured', $html );
+		$this->assertStringContainsString( 'Send a test with saved settings', $html );
+	}
+
 	public function test_secrets_are_write_only_and_can_be_cleared() {
 		foreach ( array( 'api_key', 'smtp_password', 'webhook_secret' ) as $key ) {
 			$name = 'euromail_' . $key;

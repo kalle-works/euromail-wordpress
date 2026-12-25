@@ -15,6 +15,8 @@ test( 'the Send Test page delivers through the mock API with the expected payloa
 
 	await request.post( `${ MOCK_API_URL }/_reset` );
 
+	await expect( page.getByRole( 'heading', { name: 'Check your first email' } ) ).toBeVisible();
+	await expect( page.locator( '.wrap' ) ).toContainText( 'API key configured.' );
 	await page.getByRole( 'link', { name: 'Send a test with saved settings' } ).click();
 	await page.fill( '#euromail_test_to', 'recipient@example.com' );
 	await page.click( 'input[name="euromail_send_test_submit"]' );
@@ -36,6 +38,7 @@ test( 'the Send Test page delivers through the mock API with the expected payloa
 	const entry = page.locator( '.notice-success a' );
 	await expect( entry ).toHaveAccessibleName( /^Log entry #\d+$/ );
 	await entry.click();
+	await expect( page.locator( '.euromail-delivery-guidance' ) ).toContainText( 'Use Refresh status to check this recipient' );
 	await expect( page.locator( '.form-table' ) ).toContainText( last.body.subject );
 	await expect( page.locator( '.form-table' ) ).toContainText( last.body.idempotency_key );
 } );
