@@ -1,3 +1,9 @@
+## [1.1.0](https://github.com/kalle-works/euromail-wordpress/compare/v1.0.1...v1.1.0) (2026-12-25)
+
+### Features
+
+* show what happened to each email and connect delivery updates in one click ([#14](https://github.com/kalle-works/euromail-wordpress/issues/14)) ([2820385](https://github.com/kalle-works/euromail-wordpress/commit/282038572c2b28c1da1d159c3e83681e94982c99))
+
 ## [1.0.1](https://github.com/kalle-works/euromail-wordpress/compare/v1.0.0...v1.0.1) (2026-12-23)
 
 ### Bug Fixes
