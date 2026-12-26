@@ -129,6 +129,19 @@ class Test_Euromail_Site_Health extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'invalid key', $result['description'] );
 	}
 
+	/**
+	 * A key limited to sending cannot read the account. The service answers
+	 * so only after recognising the key, so the site is not broken.
+	 */
+	public function test_api_backend_with_a_limited_key_is_good() {
+		update_option( 'euromail_backend', 'api' );
+		update_option( 'euromail_api_key', 'em_live_test' );
+		$refusal = new EuroMail\Exceptions\AuthenticationException( 'no scope', 403, 'permission_error', 'INSUFFICIENT_SCOPE' );
+		add_filter( 'euromail_site_health_client', $this->fake_client_filter( Euromail_Test_Site_Health_Account_Resource::failing( $refusal ) ) );
+
+		$this->assertSame( 'good', $this->site_health->run_test()['status'] );
+	}
+
 	public function test_smtp_backend_incomplete_is_critical() {
 		update_option( 'euromail_backend', 'smtp' );
 		// Same reasoning as the API case above: give the API backend real

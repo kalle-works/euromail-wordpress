@@ -163,7 +163,7 @@ class Euromail_Site_Health {
 		}
 
 		try {
-			$client->account->get();
+			Euromail_Key_Check::access( $client );
 		} catch ( Throwable $e ) {
 			return $this->fail(
 				$result,
