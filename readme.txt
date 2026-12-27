@@ -46,7 +46,7 @@ With SMTP, the selected server receives the message and any configured authentic
 
 = Requirements =
 
-* An [euromail.dev](https://euromail.dev) account and API key for API sending, delivery tracking, and domain verification status — or just an SMTP host/username/password if you only want the SMTP backend.
+* An [euromail.dev](https://euromail.dev) account and API key for API sending, delivery tracking, and domain verification status, or just an SMTP host/username/password if you only want the SMTP backend.
 * PHP 7.4 or newer.
 
 == Installation ==
@@ -56,10 +56,10 @@ If you installed the earlier GitHub ZIP in the `euromail` folder, deactivate it 
 1. Install and activate the plugin through the WordPress admin, or upload the `euromail-smtp-email-api` folder to `/wp-content/plugins/` and activate it from the Plugins screen.
 2. Go to **Euromail → Settings**.
 3. Choose a sending backend:
-   * **Euromail API** — paste your API key. Use the "Verify key" button to confirm it works before saving.
-   * **SMTP** — enter your SMTP host, port, and credentials, or click "Use Euromail SMTP relay" to fill in Euromail's own relay settings automatically.
+   * **Euromail API**: paste your API key. Use the "Verify key" button to confirm it works before saving.
+   * **SMTP**: enter your SMTP host, port, and credentials, or click "Use Euromail SMTP relay" to fill in Euromail's own relay settings automatically.
 4. Optionally enable **Fallback** for connection or authentication failures before submission. Enable **Automatic retries** only if you want to store pending mail temporarily. This setting defaults to off, including on upgrade.
-5. Send a test email from **Euromail → Send Test** to confirm everything works end to end.
+5. Send a test email from **Euromail → Send Test** to check that sending works.
 6. For API delivery updates, save your API key and choose **Connect delivery updates**. The page shows when the first signed update has arrived. If your key cannot manage webhooks, add the displayed webhook URL in your EuroMail dashboard and copy the resulting secret into **Webhook secret**.
 
 == Frequently Asked Questions ==
@@ -70,11 +70,11 @@ The plugin handles outgoing messages that use the standard WordPress mail functi
 
 = What happens if I don't configure anything? =
 
-Euromail steps out of the way. An unconfigured site sends mail exactly as it did before the plugin was installed.
+Nothing changes. An unconfigured site sends mail exactly as it did before the plugin was installed.
 
 = Does this work with any SMTP server, or only Euromail's? =
 
-Any SMTP server: host, port, encryption (STARTTLS, SSL/TLS, or none), and optional authentication are all configurable. The "Use Euromail SMTP relay" button is a shortcut that fills in Euromail's own relay settings for you — it isn't required. You can also configure both the Euromail API and an unrelated SMTP server as a fallback pair.
+Any SMTP server: host, port, encryption (STARTTLS, SSL/TLS, or none), and optional authentication are all configurable. The "Use Euromail SMTP relay" button is a shortcut that fills in Euromail's own relay settings for you. It isn't required. You can also configure both the Euromail API and an unrelated SMTP server as a fallback pair.
 
 = Is my message content stored, and where? =
 
@@ -98,10 +98,10 @@ For inline images passed through the WordPress embeds parameter, configure SMTP 
 
 == Screenshots ==
 
-1. Settings — choose your backend, configure fallback, and set up webhooks.
-2. Delivery log — status filters, search and resend for eligible entries.
-3. Log entry detail — the full event timeline for a single email.
-4. Send Test — confirm your configuration works end to end before relying on it.
+1. Settings: choose your backend, configure fallback, and set up webhooks.
+2. Delivery log: status filters, search and resend for eligible entries.
+3. Log entry detail: the full event timeline for a single email.
+4. Send Test: check that your configuration works before relying on it.
 
 == Changelog ==
 
