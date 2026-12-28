@@ -113,7 +113,7 @@ for ( const hpos of [ false, true ] ) {
 			}
 			echo "EUROMAIL_FIXTURE=" . wp_json_encode(array("url" => $order->get_edit_order_url(), "rows" => $rows)) . PHP_EOL;
 		` );
-		const fixtureLine = output.match( /EUROMAIL_FIXTURE=(.+)/ );
+		const fixtureLine = output.match( /^EUROMAIL_FIXTURE=(\{[^\n]*\})\s*$/m );
 		expect( fixtureLine, 'WooCommerce fixture created' ).not.toBeNull();
 		const fixture = JSON.parse( fixtureLine![ 1 ] ) as { url: string; rows: { mail_to: string; api_id: string }[] };
 		expect( fixture.rows.map( row => row.mail_to ).sort() ).toEqual( [ 'buyer@example.com', 'copy@example.com' ] );

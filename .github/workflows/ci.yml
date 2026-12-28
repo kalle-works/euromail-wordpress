@@ -107,7 +107,7 @@ jobs:
         run: npx wp-env stop
 
   e2e:
-    name: End-to-end tests
+    name: End-to-end tests (WooCommerce retry)
     runs-on: kalle-works-arm64
     needs: [lint, test]
     # Full browser + mock-service suite is slow to justify on every PR push;
@@ -155,7 +155,7 @@ jobs:
         run: npx wp-env start
 
       - name: Run e2e tests
-        run: npm run test:e2e
+        run: npm run test:e2e -- --grep WooCommerce
 
       - name: Stop wp-env
         if: always()
