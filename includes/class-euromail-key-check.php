@@ -10,9 +10,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Reading the account needs a key with full access. A key limited to sending
- * is refused with INSUFFICIENT_SCOPE, an answer the service gives only after
- * it has recognised the key, so that refusal also proves the key is valid.
+ * Reading the account needs a key with full access. A scoped key can receive
+ * HTTP 403 with INSUFFICIENT_SCOPE, an answer the service gives only after
+ * recognising the key. It does not establish whether the key can send.
  */
 class Euromail_Key_Check {
 
@@ -28,7 +28,7 @@ class Euromail_Key_Check {
 		try {
 			$client->account->get();
 		} catch ( EuroMail\Exceptions\AuthenticationException $e ) {
-			if ( 'INSUFFICIENT_SCOPE' === $e->getErrorCode() ) {
+			if ( 403 === $e->getStatusCode() && 'INSUFFICIENT_SCOPE' === $e->getErrorCode() ) {
 				return self::LIMITED;
 			}
 			throw $e;

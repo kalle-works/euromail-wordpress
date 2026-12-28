@@ -116,6 +116,9 @@ class Test_Euromail_Site_Health extends WP_UnitTestCase {
 		$result = $this->site_health->run_test();
 
 		$this->assertSame( 'good', $result['status'] );
+		$this->assertSame( 'Euromail API connection verified', $result['label'] );
+		$this->assertStringContainsString( 'Sending has not been tested', $result['description'] );
+		$this->assertStringContainsString( 'page=euromail-test', $result['actions'] );
 	}
 
 	public function test_api_backend_with_failing_account_call_is_critical_with_the_exception_message() {
@@ -126,6 +129,7 @@ class Test_Euromail_Site_Health extends WP_UnitTestCase {
 		$result = $this->site_health->run_test();
 
 		$this->assertSame( 'critical', $result['status'] );
+		$this->assertSame( 'Euromail API verification failed', $result['label'] );
 		$this->assertStringContainsString( 'invalid key', $result['description'] );
 	}
 

@@ -302,9 +302,10 @@ class Test_Euromail_Admin_Verify_Key extends WP_Ajax_UnitTestCase {
 
 	public static function refusals() {
 		return array(
-			'unknown key'   => array( 401, 'UNAUTHORIZED' ),
-			'other refusal' => array( 403, 'FORBIDDEN' ),
-			'no error code' => array( 403, null ),
+			'unknown key'         => array( 401, 'UNAUTHORIZED' ),
+			'401 with scope code' => array( 401, 'INSUFFICIENT_SCOPE' ),
+			'other refusal'       => array( 403, 'FORBIDDEN' ),
+			'no error code'       => array( 403, null ),
 		);
 	}
 }

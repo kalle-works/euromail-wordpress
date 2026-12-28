@@ -1,6 +1,6 @@
 <?php
 /**
- * "Euromail can send email" Site Health test.
+ * Euromail configuration and connection Site Health test.
  *
  * @package Euromail
  */
@@ -55,7 +55,7 @@ class Euromail_Site_Health {
 	 */
 	public function register_test( array $tests ) {
 		$tests['async'][ self::SLUG ] = array(
-			'label'             => __( 'Euromail can send email', 'euromail-smtp-email-api' ),
+			'label'             => __( 'Euromail configuration and connection', 'euromail-smtp-email-api' ),
 			'test'              => self::SLUG,
 			'async_direct_test' => array( $this, 'run_test' ),
 		);
@@ -83,13 +83,13 @@ class Euromail_Site_Health {
 	 */
 	public function run_test() {
 		$result = array(
-			'label'       => __( 'Euromail can send email', 'euromail-smtp-email-api' ),
+			'label'       => __( 'Euromail API connection verified', 'euromail-smtp-email-api' ),
 			'status'      => 'good',
 			'badge'       => array(
 				'label' => __( 'Email', 'euromail-smtp-email-api' ),
 				'color' => 'blue',
 			),
-			'description' => sprintf( '<p>%s</p>', esc_html__( 'Euromail is configured and able to send email.', 'euromail-smtp-email-api' ) ),
+			'description' => sprintf( '<p>%s</p>', esc_html__( 'The API accepted the account request. Sending has not been tested. Use Send Test to verify your settings.', 'euromail-smtp-email-api' ) ),
 			'actions'     => sprintf(
 				'<p><a href="%s">%s</a></p>',
 				esc_url( admin_url( 'admin.php?page=euromail' ) ),
@@ -168,7 +168,7 @@ class Euromail_Site_Health {
 			return $this->fail(
 				$result,
 				'critical',
-				__( 'Euromail cannot reach the API', 'euromail-smtp-email-api' ),
+				__( 'Euromail API verification failed', 'euromail-smtp-email-api' ),
 				$e->getMessage()
 			);
 		}
@@ -176,12 +176,13 @@ class Euromail_Site_Health {
 		if ( Euromail_Key_Check::LIMITED === $access ) {
 			$result['label']       = __( 'Euromail recognizes the API key', 'euromail-smtp-email-api' );
 			$result['description'] = '<p>' . esc_html__( 'The key has limited permissions, and this check cannot tell whether they include sending. Use Send Test to find out.', 'euromail-smtp-email-api' ) . '</p>';
-			$result['actions']     = sprintf(
-				'<p><a href="%s">%s</a></p>',
-				esc_url( admin_url( 'admin.php?page=euromail-test' ) ),
-				esc_html__( 'Open Send Test', 'euromail-smtp-email-api' )
-			);
 		}
+
+		$result['actions'] = sprintf(
+			'<p><a href="%s">%s</a></p>',
+			esc_url( admin_url( 'admin.php?page=euromail-test' ) ),
+			esc_html__( 'Open Send Test', 'euromail-smtp-email-api' )
+		);
 
 		return $result;
 	}

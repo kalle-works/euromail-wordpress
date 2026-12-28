@@ -106,7 +106,7 @@ For inline images passed through the WordPress embeds parameter, configure SMTP 
 == Changelog ==
 
 = Unreleased =
-* Fixed: "Verify key" and Site Health accept an API key with limited permissions. They reported such a key as broken even when it could send. Send Test shows whether it can.
+* Fixed: "Verify key" and Site Health accept an API key with limited permissions. They reported such a key as broken even when it could send. Use Send Test to check sending separately.
 
 = 1.2.0 =
 * New: the Dashboard and the Euromail menu show how many recent emails failed, bounced or have an unknown outcome.
