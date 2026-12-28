@@ -14,12 +14,20 @@
 		var $button = $( '#euromail-verify-key' );
 		var $result = $( '#euromail-verify-result' );
 		var $apiKeyField = $( '#euromail_api_key' );
+		var revision = 0;
 
 		if ( ! $button.length ) {
 			return;
 		}
 
+		// Editing also invalidates a reply still in flight for the previous key.
+		$apiKeyField.on( 'input change', function () {
+			revision++;
+			$result.text( '' );
+		} );
+
 		$button.on( 'click', function () {
+			var checkedRevision = revision;
 			var originalText = $button.text();
 			// Verify whatever is currently typed in the field. The server
 			// falls back to the saved key on its own when this is empty —
@@ -38,6 +46,9 @@
 			$result.text( '' );
 
 			$.post( euromailAdmin.ajaxUrl, payload ).done( function ( response ) {
+				if ( checkedRevision !== revision ) {
+					return;
+				}
 				if ( response && response.success ) {
 					$result.text( response.data.message ).css( 'color', 'green' );
 				} else {
@@ -47,7 +58,9 @@
 					$result.text( message ).css( 'color', 'red' );
 				}
 			} ).fail( function () {
-				$result.text( euromailAdmin.verifyText ).css( 'color', 'red' );
+				if ( checkedRevision === revision ) {
+					$result.text( euromailAdmin.verifyText ).css( 'color', 'red' );
+				}
 			} ).always( function () {
 				$button.prop( 'disabled', false ).text( originalText );
 			} );

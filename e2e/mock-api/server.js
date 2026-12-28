@@ -6,7 +6,8 @@
  *
  * Endpoints:
  *   GET  /v1/account  -> 200 with account info when Authorization matches
- *                        the test key, 401 with an error envelope otherwise.
+ *                        the full-access test key, 403 for scoped keys or
+ *                        401 with an error envelope otherwise.
  *   POST /v1/emails    -> 202 with a queued send, unless a failure mode was
  *                        armed via POST /_mode.
  *   GET  /v1/emails/:id -> 200 with an email the receiving server accepted,
@@ -25,6 +26,8 @@ const crypto = require( 'crypto' );
 
 const PORT = process.env.EUROMAIL_MOCK_PORT || 8825;
 const VALID_KEY = 'em_live_e2etest';
+const SEND_ONLY_KEY = 'em_live_sendonly';
+const READ_ONLY_KEY = 'em_live_readonly';
 
 const state = {
 	mode: 200,
@@ -63,8 +66,17 @@ function errorEnvelope( code, message ) {
 	return { error: { code: code, message: message } };
 }
 
+function scopeError( scope ) {
+	return { error: { type: 'permission_error', code: 'INSUFFICIENT_SCOPE', message: `Missing required scope: ${ scope }` } };
+}
+
 function handleAccount( req, res ) {
 	const authHeader = req.headers.authorization || '';
+	if ( [ `Bearer ${ SEND_ONLY_KEY }`, `Bearer ${ READ_ONLY_KEY }` ].includes( authHeader ) ) {
+		sendJson( res, 403, scopeError( 'full access' ) );
+		return;
+	}
+
 	const matches = authHeader === `Bearer ${ VALID_KEY }`;
 
 	if ( ! matches ) {
@@ -89,6 +101,11 @@ async function handleSendEmail( req, res ) {
 		body: body,
 		receivedAt: new Date().toISOString(),
 	} );
+
+	if ( req.headers.authorization === `Bearer ${ READ_ONLY_KEY }` ) {
+		sendJson( res, 403, scopeError( 'emails:send' ) );
+		return;
+	}
 
 	if ( 429 === state.mode ) {
 		sendJson( res, 429, errorEnvelope( 'rate_limited', 'Too many requests' ), { 'retry-after': '2' } );
