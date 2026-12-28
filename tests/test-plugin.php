@@ -74,7 +74,7 @@ class Test_Euromail_Plugin extends WP_UnitTestCase {
 		// Simulate a site that updated the plugin in place: the 1.0.0 table
 		// without the api_id column, and the old schema version recorded.
 		$wpdb->query( "ALTER TABLE {$table} DROP COLUMN api_id" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$wpdb->query( "ALTER TABLE {$table} DROP COLUMN api_context, DROP COLUMN retry_until, DROP COLUMN parent_id" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$wpdb->query( "ALTER TABLE {$table} DROP COLUMN api_context, DROP COLUMN retry_until, DROP COLUMN parent_id, DROP COLUMN order_id, DROP COLUMN email_type" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		update_option( 'euromail_db_version', '1.0.0' );
 
 		$columns = $wpdb->get_col( "SHOW COLUMNS FROM {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
@@ -87,6 +87,8 @@ class Test_Euromail_Plugin extends WP_UnitTestCase {
 		$this->assertContains( 'api_context', $columns );
 		$this->assertContains( 'parent_id', $columns );
 		$this->assertContains( 'retry_until', $columns );
+		$this->assertContains( 'order_id', $columns );
+		$this->assertContains( 'email_type', $columns );
 		$this->assertContains( 'api_id', $columns, 'A plugin updated in place (no reactivation) must gain new schema columns on the next request.' );
 		$this->assertSame( Euromail_Activator::DB_VERSION, get_option( 'euromail_db_version' ) );
 	}

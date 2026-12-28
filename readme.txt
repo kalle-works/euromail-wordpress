@@ -24,7 +24,7 @@ The log shows the recipient, subject, sending method and status. Sent means the 
 
 **Delivery status on WooCommerce orders**
 
-Each order lists its recorded emails and what happened to them. When a message bounces, the order shows the reason and what to do next. Delivered and Bounced need API sending with delivery updates connected. With SMTP the order shows whether the sending server accepted the message. Emails sent before you installed this version are not linked to orders.
+Each order lists its recorded emails and what happened to them. When a message bounces, the order shows the reason and what to do next. Delivered and Bounced need API sending with delivery updates connected. With SMTP the order shows whether the sending server accepted the message. Only WooCommerce notifications using wp_mail() are linked. Emails sent before you installed this version are not linked to orders.
 
 **Failure notices**
 

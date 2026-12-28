@@ -34,7 +34,18 @@ class Euromail_Activator {
 	 * Bring the log up to the current version. Safe to repeat.
 	 */
 	public static function upgrade() {
+		global $wpdb;
+
 		self::create_log_table();
+		$table   = Euromail_Logger::table_name();
+		$columns = $wpdb->get_col( "SHOW COLUMNS FROM {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+		// If ALTER TABLE failed, keep logging without order metadata on the
+		// old schema. Retry the upgrade on a later request.
+		if ( ! in_array( 'order_id', $columns, true ) || ! in_array( 'email_type', $columns, true ) ) {
+			return;
+		}
+
 		Euromail_Logger::promote_confirmed_rows();
 		update_option( 'euromail_db_version', self::DB_VERSION );
 	}

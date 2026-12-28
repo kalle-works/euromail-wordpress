@@ -19,7 +19,7 @@ class Euromail_WooCommerce {
 	const MAX_ROWS = 50;
 
 	/**
-	 * Order columns for the WooCommerce email that is being sent now.
+	 * Order columns and the expected wp_mail stack depth during one callback.
 	 *
 	 * @var array
 	 */
@@ -28,8 +28,7 @@ class Euromail_WooCommerce {
 	/** Hook into WooCommerce. None of these fire without it. */
 	public function init() {
 		add_action( 'before_woocommerce_init', array( $this, 'declare_compatibility' ) );
-		add_filter( 'woocommerce_mail_callback_params', array( $this, 'start_email' ), PHP_INT_MAX, 2 );
-		add_action( 'woocommerce_email_sent', array( $this, 'end_email' ), 1, 0 );
+		add_filter( 'woocommerce_mail_callback', array( $this, 'wrap_mail_callback' ), PHP_INT_MAX, 2 );
 		add_action( 'add_meta_boxes', array( $this, 'add_order_panel' ), 40 ); // After WooCommerce's own panels.
 	}
 
@@ -41,32 +40,59 @@ class Euromail_WooCommerce {
 	}
 
 	/**
-	 * Remember the order just before WooCommerce calls wp_mail().
+	 * Scope the order to WooCommerce's actual call to wp_mail(). A different
+	 * mail callback owns its own sends and cannot be attributed reliably.
 	 *
-	 * @param array $params wp_mail() arguments, returned unchanged.
-	 * @param mixed $email  WC_Email being sent.
-	 * @return array
+	 * @param callable $callback WooCommerce's selected mail callback.
+	 * @param mixed    $email    WC_Email being sent.
+	 * @return callable
 	 */
-	public function start_email( $params, $email = null ) {
-		self::$current = array();
-
+	public function wrap_mail_callback( $callback, $email = null ) {
 		$order = is_object( $email ) && isset( $email->object ) ? $email->object : null;
-		if ( ! $order instanceof WC_Order || ! $order->get_id() ||
+		if ( ! is_string( $callback ) || 0 !== strcasecmp( ltrim( $callback, '\\' ), 'wp_mail' ) ||
+			! $order instanceof WC_Order || ! $order->get_id() || ! self::schema_ready() ||
 			apply_filters( 'woocommerce_is_email_preview', false ) ) { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WooCommerce's own filter.
-			return $params;
+			return $callback;
 		}
 
-		self::$current = array(
+		$columns = array(
 			'order_id'   => $order->get_id(),
 			'email_type' => substr( (string) $email->id, 0, 100 ),
 		);
 
-		return $params;
+		return static function ( ...$params ) use ( $callback, $columns ) {
+			$previous      = self::$current;
+			self::$current = array(
+				'columns' => $columns,
+				'depth'   => self::mail_depth() + 1,
+			);
+			try {
+				return $callback( ...$params );
+			} finally {
+				self::$current = $previous;
+			}
+		};
 	}
 
-	/** Forget the order, also when another mailer handled the message. */
-	public function end_email() {
-		self::$current = array();
+	/**
+	 * Count wp_mail calls so a nested send in a wp_mail filter does not
+	 * consume the order context. No arguments or message content are read.
+	 *
+	 * @return int
+	 */
+	private static function mail_depth() {
+		$depth = 0;
+		foreach ( debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS ) as $frame ) { // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_debug_backtrace -- Scope tracking only; no arguments or logging.
+			if ( empty( $frame['class'] ) && 0 === strcasecmp( $frame['function'], 'wp_mail' ) ) {
+				++$depth;
+			}
+		}
+		return $depth;
+	}
+
+	/** Track only once the log has been upgraded successfully. */
+	private static function schema_ready() {
+		return Euromail_Activator::DB_VERSION === get_option( 'euromail_db_version' );
 	}
 
 	/**
@@ -77,7 +103,11 @@ class Euromail_WooCommerce {
 	 * @return array Empty for mail that is not about an order.
 	 */
 	public static function take_order_columns() {
-		$columns       = self::$current;
+		if ( empty( self::$current ) || self::$current['depth'] !== self::mail_depth() ) {
+			return array();
+		}
+
+		$columns       = self::$current['columns'];
 		self::$current = array();
 
 		return $columns;
@@ -103,6 +133,11 @@ class Euromail_WooCommerce {
 	 * @param WP_Post|WC_Order $post_or_order The order, as its storage passes it.
 	 */
 	public function render_order_panel( $post_or_order ) {
+		if ( ! self::schema_ready() ) {
+			echo '<p>' . esc_html__( 'Order email history is unavailable until the Euromail log database update completes.', 'euromail-smtp-email-api' ) . '</p>';
+			return;
+		}
+
 		$order = $post_or_order instanceof WC_Order ? $post_or_order : wc_get_order( $post_or_order->ID );
 		$rows  = $order ? self::rows( $order->get_id() ) : array();
 
@@ -160,6 +195,9 @@ class Euromail_WooCommerce {
 				<?php endforeach; ?>
 			</tbody>
 		</table>
+		<?php if ( count( $rows ) === self::MAX_ROWS ) : ?>
+			<p class="description"><?php esc_html_e( 'Showing the 50 newest email records for this order.', 'euromail-smtp-email-api' ); ?></p>
+		<?php endif; ?>
 		<?php
 	}
 
@@ -205,37 +243,44 @@ class Euromail_WooCommerce {
 	private static function advice( array $row, $order, $to_customer ) {
 		switch ( $row['status'] ) {
 			case 'delivered':
-				return $to_customer ? __( 'The customer\'s mail server accepted it. If they cannot find it, ask them to check their spam folder.', 'euromail-smtp-email-api' ) : '';
+				return __( 'The recipient\'s mail server accepted the message. Inbox placement is not confirmed.', 'euromail-smtp-email-api' );
 
 			case 'sent':
 				if ( 'api' !== $row['backend'] ) {
-					return __( 'The SMTP server took the message. SMTP does not report whether it arrived.', 'euromail-smtp-email-api' );
+					return __( 'The SMTP server accepted the message. SMTP does not report whether it arrived; check the sending provider for delivery details.', 'euromail-smtp-email-api' );
 				}
 				return Euromail_Webhook_Connection::last_received()
-					? __( 'Waiting for the recipient\'s mail server to answer.', 'euromail-smtp-email-api' )
+					? __( 'Euromail accepted the message. No receiving-server delivery confirmation is recorded; check the log or the provider for updates.', 'euromail-smtp-email-api' )
 					: __( 'Euromail took the message. Connect delivery updates in the Euromail settings to see whether it arrived.', 'euromail-smtp-email-api' );
 
 			case 'queued':
-				return __( 'Not sent yet. It will be tried again automatically.', 'euromail-smtp-email-api' );
+				return __( 'An automatic retry is pending. Acceptance may be uncertain. Avoid sending another copy until the retry finishes.', 'euromail-smtp-email-api' );
+
+			case 'sending':
+				return __( 'A send may still be in progress. Check the log before sending another copy.', 'euromail-smtp-email-api' );
 
 			case 'unknown':
 				return __( 'It may have been sent. Check with your mail service before sending it again, so the recipient does not get it twice.', 'euromail-smtp-email-api' );
 
 			case 'failed':
 				return $to_customer
-					? __( 'The customer did not get this email. Fix the problem, then send the order details again from Order actions.', 'euromail-smtp-email-api' )
-					: __( 'This email was not sent.', 'euromail-smtp-email-api' );
+					? __( 'The send failed. Fix the problem before resending the appropriate order notification if it is still needed.', 'euromail-smtp-email-api' )
+					: __( 'The send failed. Check the reason before resending.', 'euromail-smtp-email-api' );
 
 			case 'bounced':
 				if ( ! $to_customer ) {
 					return __( 'Check the recipient of this email in the WooCommerce email settings.', 'euromail-smtp-email-api' );
 				}
 				return 0 === strcasecmp( trim( $row['mail_to'] ), trim( $order->get_billing_email() ) )
-					? __( 'The customer did not get this email. Ask them for a working address, change the billing email on this order, then send the order details again from Order actions.', 'euromail-smtp-email-api' )
-					: __( 'The customer did not get this email. The billing email on this order is different now.', 'euromail-smtp-email-api' );
+					? __( 'Ask the customer for a working address. Correct the billing email on this order before resending the appropriate notification.', 'euromail-smtp-email-api' )
+					: __( 'The logged recipient differs from the current billing email. Verify the intended address before resending.', 'euromail-smtp-email-api' );
 
 			case 'complained':
-				return __( 'The recipient marked it as spam.', 'euromail-smtp-email-api' );
+				return __( 'The provider reported a spam complaint. Resolve it before sending again.', 'euromail-smtp-email-api' );
+
+			case 'opened':
+			case 'clicked':
+				return __( 'A tracking event was reported. It may have been generated automatically.', 'euromail-smtp-email-api' );
 
 			default:
 				return '';
