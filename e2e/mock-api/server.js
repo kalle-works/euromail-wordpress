@@ -117,13 +117,16 @@ async function handleSendEmail( req, res ) {
 		return;
 	}
 
-	sendJson( res, 202, {
-		data: {
-			id: crypto.randomUUID(),
-			message_id: `mock-${ crypto.randomUUID() }`,
-			status: 'queued',
-		},
+	// Like the service: one accepted email per To recipient, as a list when
+	// there are several and as a single object otherwise.
+	const accept = ( to ) => ( {
+		id: crypto.randomUUID(),
+		message_id: `mock-${ crypto.randomUUID() }`,
+		status: 'queued',
+		to: to,
 	} );
+	const recipients = [].concat( body.to );
+	sendJson( res, 202, { data: recipients.length > 1 ? recipients.map( accept ) : accept( recipients[ 0 ] ) } );
 }
 
 function handleGetRequests( req, res ) {
