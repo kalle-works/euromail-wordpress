@@ -4,7 +4,7 @@ Tags: smtp, email log, woocommerce, email delivery, transactional email
 Requires at least: 5.7
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.2.0
+Stable tag: 1.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -107,6 +107,9 @@ For inline images passed through the WordPress embeds parameter, configure SMTP 
 
 = Unreleased =
 * Fixed: "Verify key" and Site Health accept an API key with limited permissions. They reported such a key as broken even when it could send. Use Send Test to check sending separately.
+
+= 1.2.1 =
+* See the [release notes](https://github.com/kalle-works/euromail-wordpress/releases/tag/v1.2.1).
 
 = 1.2.0 =
 * New: the Dashboard and the Euromail menu show how many recent emails failed, bounced or have an unknown outcome.

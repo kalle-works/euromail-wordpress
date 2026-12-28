@@ -1,3 +1,9 @@
+## [1.2.1](https://github.com/kalle-works/euromail-wordpress/compare/v1.2.0...v1.2.1) (2026-12-28)
+
+### Bug Fixes
+
+* clear stale verification results when editing the API key ([#21](https://github.com/kalle-works/euromail-wordpress/issues/21)) ([424a925](https://github.com/kalle-works/euromail-wordpress/commit/424a92506b58c7f1130c110601bd9e0b881ad50e))
+
 ## [1.2.0](https://github.com/kalle-works/euromail-wordpress/compare/v1.1.0...v1.2.0) (2026-12-25)
 
 ### Features
