@@ -1,3 +1,9 @@
+## [1.2.2](https://github.com/kalle-works/euromail-wordpress/compare/v1.2.1...v1.2.2) (2026-12-28)
+
+### Bug Fixes
+
+* accept scoped API keys and clarify connection verification ([#18](https://github.com/kalle-works/euromail-wordpress/issues/18)) ([660d930](https://github.com/kalle-works/euromail-wordpress/commit/660d9302a2566fe0056cf76aefdad6f10c7e0862))
+
 ## [1.2.1](https://github.com/kalle-works/euromail-wordpress/compare/v1.2.0...v1.2.1) (2026-12-28)
 
 ### Bug Fixes
