@@ -40,7 +40,24 @@ test.beforeAll( () => {
 	try {
 		wp( 'plugin', 'is-active', 'woocommerce' );
 	} catch {
-		wp( 'plugin', 'activate', 'woocommerce' );
+		// WooCommerce's installer may emit a WordPress.org update-check
+		// warning on offline runners. Keep PHP warnings in the debug log
+		// during fixture activation only, and still fail on activation errors.
+		wp( 'eval', `
+			require_once ABSPATH . "wp-admin/includes/plugin.php";
+			$display_errors = ini_set("display_errors", "0");
+			try {
+				$result = activate_plugin("woocommerce/woocommerce.php");
+			} finally {
+				ini_set("display_errors", $display_errors);
+			}
+			if (is_wp_error($result)) {
+				WP_CLI::error($result->get_error_message() . " " . print_r($result->get_error_data(), true));
+			}
+			if (!is_plugin_active("woocommerce/woocommerce.php")) {
+				WP_CLI::error("WooCommerce did not activate");
+			}
+		` );
 		activatedForTest = true;
 	}
 	wp( 'eval', 'if ( WC_VERSION !== "11.4.1" ) { throw new RuntimeException("WooCommerce 11.4.1 is required for this suite"); }' );
