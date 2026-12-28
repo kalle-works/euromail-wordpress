@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { execFileSync } from 'child_process';
-import { createHmac } from 'crypto';
+import { createHmac, randomUUID } from 'crypto';
+import { readFileSync, rmSync } from 'fs';
+import { join } from 'path';
 import { login } from './helpers';
 
 const MOCK_API = 'http://localhost:8825';
@@ -77,7 +79,13 @@ for ( const hpos of [ false, true ] ) {
 		wp( 'option', 'update', 'woocommerce_custom_orders_table_data_sync_enabled', 'yes' );
 		wp( 'option', 'update', 'woocommerce_custom_orders_table_enabled', hpos ? 'yes' : 'no' );
 
-		const output = wp( 'eval', `
+		const fixtureFilename = `.woocommerce-fixture-${ randomUUID() }.json`;
+		const fixturePath = join( __dirname, fixtureFilename );
+		// wp-env's CLI output can be decorated or redirected by its Docker
+		// runner. Exchange the synthetic fixture via the mounted plugin tree.
+		let fixture: { url: string; rows: { mail_to: string; api_id: string }[] };
+		try {
+			wp( 'eval', `
 			global $wpdb;
 			if ( \\Automattic\\WooCommerce\\Utilities\\OrderUtil::custom_orders_table_usage_is_enabled() !== ${ hpos ? 'true' : 'false' } ) {
 				throw new RuntimeException("Unexpected order storage");
@@ -111,11 +119,20 @@ for ( const hpos of [ false, true ] ) {
 			if (!$nested_row || $nested_row["order_id"] !== null || $nested_row["status"] !== "sent") {
 				throw new RuntimeException("Nested mail was not logged independently");
 			}
-			echo "EUROMAIL_FIXTURE=" . wp_json_encode(array("url" => $order->get_edit_order_url(), "rows" => $rows)) . PHP_EOL;
-		` );
-		const fixtureLine = output.match( /^EUROMAIL_FIXTURE=(\{[^\n]*\})\s*$/m );
-		expect( fixtureLine, 'WooCommerce fixture created' ).not.toBeNull();
-		const fixture = JSON.parse( fixtureLine![ 1 ] ) as { url: string; rows: { mail_to: string; api_id: string }[] };
+			$recipients = array_column($rows, "mail_to");
+			sort($recipients);
+			if ($recipients !== array("buyer@example.com", "copy@example.com") || count(array_filter(array_column($rows, "api_id"))) !== 2) {
+				throw new RuntimeException("Expected two independent accepted order emails");
+			}
+			$fixture = wp_json_encode(array("url" => $order->get_edit_order_url(), "rows" => $rows));
+			if (false === file_put_contents(EUROMAIL_PLUGIN_DIR . "e2e/${ fixtureFilename }", $fixture)) {
+				throw new RuntimeException("Could not write WooCommerce fixture");
+			}
+			` );
+			fixture = JSON.parse( readFileSync( fixturePath, 'utf8' ) );
+		} finally {
+			rmSync( fixturePath, { force: true } );
+		}
 		expect( fixture.rows.map( row => row.mail_to ).sort() ).toEqual( [ 'buyer@example.com', 'copy@example.com' ] );
 		expect( fixture.rows.every( row => row.api_id ) ).toBeTruthy();
 
