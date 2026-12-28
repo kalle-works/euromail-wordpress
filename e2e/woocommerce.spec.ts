@@ -7,11 +7,13 @@ const MOCK_API = 'http://localhost:8825';
 const WEBHOOK_SECRET = 'e2e-woocommerce-webhook-secret';
 
 function wp( ...args: string[] ): string {
-	return execFileSync( 'npx', [ 'wp-env', 'run', 'cli', 'wp', ...args ], {
+	return execFileSync( 'npx', [ 'wp-env', 'run', 'cli', 'wp', '--', ...args ], {
 		encoding: 'utf8',
 		timeout: 180_000,
 	} );
 }
+
+let activatedForTest = false;
 
 test.beforeAll( () => {
 	test.setTimeout( 240_000 );
@@ -29,7 +31,26 @@ test.beforeAll( () => {
 		update_option("euromail_force_from_enabled", "0");
 	` );
 	// Use a real, reproducible WooCommerce installation in the local wp-env.
-	wp( 'plugin', 'install', 'woocommerce', '--version=11.4.1', '--activate' );
+	// Don't replace or deactivate an existing developer installation.
+	try {
+		wp( 'plugin', 'is-installed', 'woocommerce' );
+	} catch {
+		wp( 'plugin', 'install', 'woocommerce', '--version=11.4.1' );
+	}
+	try {
+		wp( 'plugin', 'is-active', 'woocommerce' );
+	} catch {
+		wp( 'plugin', 'activate', 'woocommerce' );
+		activatedForTest = true;
+	}
+	wp( 'eval', 'if ( WC_VERSION !== "11.4.1" ) { throw new RuntimeException("WooCommerce 11.4.1 is required for this suite"); }' );
+} );
+
+test.afterAll( () => {
+	test.setTimeout( 180_000 );
+	if ( activatedForTest ) {
+		wp( 'plugin', 'deactivate', 'woocommerce' );
+	}
 } );
 
 for ( const hpos of [ false, true ] ) {
@@ -66,6 +87,13 @@ for ( const hpos of [ false, true ] ) {
 				"SELECT mail_to, api_id FROM " . Euromail_Logger::table_name() . " WHERE order_id = %d",
 				$order->get_id()
 			), ARRAY_A);
+			$nested_row = $wpdb->get_row($wpdb->prepare(
+				"SELECT order_id, status FROM " . Euromail_Logger::table_name() . " WHERE mail_to = %s AND subject = %s ORDER BY id DESC LIMIT 1",
+				"unrelated@example.com", "Unrelated mail"
+			), ARRAY_A);
+			if (!$nested_row || $nested_row["order_id"] !== null || $nested_row["status"] !== "sent") {
+				throw new RuntimeException("Nested mail was not logged independently");
+			}
 			echo "EUROMAIL_FIXTURE=" . wp_json_encode(array("url" => $order->get_edit_order_url(), "rows" => $rows)) . PHP_EOL;
 		` );
 		const fixtureLine = output.match( /EUROMAIL_FIXTURE=(.+)/ );

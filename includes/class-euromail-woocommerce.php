@@ -103,7 +103,7 @@ class Euromail_WooCommerce {
 	 * @return array Empty for mail that is not about an order.
 	 */
 	public static function take_order_columns() {
-		if ( empty( self::$current ) || self::$current['depth'] !== self::mail_depth() ) {
+		if ( empty( self::$current ) || self::mail_depth() !== self::$current['depth'] ) {
 			return array();
 		}
 
