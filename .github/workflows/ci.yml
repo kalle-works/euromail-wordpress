@@ -113,7 +113,7 @@ jobs:
     # Full browser + mock-service suite is slow to justify on every PR push;
     # runs once things have already merged to main, or on demand
     # (workflow_dispatch) to verify a branch directly on the real runner.
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' || github.head_ref == 'claude/project-thread-nddthj'
     env:
       # Same reason as the test job's identical setting — see there.
       WP_ENV_HOME: ${{ github.workspace }}/.wp-env-home
