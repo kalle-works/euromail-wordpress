@@ -1342,11 +1342,11 @@ class Euromail_Admin {
 			'resend_queued'             => array( 'success', __( 'Resend queued for another attempt.', 'euromail-smtp-email-api' ) ),
 			'resend_failed'             => array( 'error', __( 'Resend did not complete. Check the log and confirm whether the provider accepted the message.', 'euromail-smtp-email-api' ) ),
 			/* translators: %s: attachment filename */
-			'resend_missing_attachment' => array( 'error', __( 'Could not resend this email — attachment "%s" is missing, has changed or cannot be verified. Send a new message with the correct file.', 'euromail-smtp-email-api' ) ),
+			'resend_missing_attachment' => array( 'error', __( 'Could not resend this email: attachment "%s" is missing, has changed or cannot be verified. Send a new message with the correct file.', 'euromail-smtp-email-api' ) ),
 			'resend_not_allowed'        => array( 'error', __( 'Resend is unavailable for accepted, uncertain or in-progress messages.', 'euromail-smtp-email-api' ) ),
 			'refreshed'                 => array( 'success', __( 'Status refreshed from Euromail.', 'euromail-smtp-email-api' ) ),
-			'refresh_not_available'     => array( 'error', __( 'Could not refresh status — this entry was not sent through the Euromail API.', 'euromail-smtp-email-api' ) ),
-			'refresh_failed'            => array( 'error', __( 'Could not refresh status — the Euromail API request failed.', 'euromail-smtp-email-api' ) ),
+			'refresh_not_available'     => array( 'error', __( 'Could not refresh status: this entry was not sent through the Euromail API.', 'euromail-smtp-email-api' ) ),
+			'refresh_failed'            => array( 'error', __( 'Could not refresh status: the Euromail API request failed.', 'euromail-smtp-email-api' ) ),
 		);
 
 		if ( ! isset( $messages[ $notice ] ) ) {

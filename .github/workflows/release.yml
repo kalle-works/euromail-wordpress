@@ -1,15 +1,22 @@
 name: Release
 
 on:
-  # Gated on CI passing on main, not merely landing there — no release
-  # (and therefore no wordpress.org deploy) of a commit CI hasn't actually
-  # gone green on. workflow_dispatch remains as a manual break-glass
-  # trigger for when that's genuinely necessary.
+  # Full CI on main creates a new release. Manual runs only deploy a
+  # previously verified release, e.g. after enabling SVN or fixing access.
   workflow_run:
     workflows: [CI]
     types: [completed]
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish_version:
+        description: Latest GitHub release version without the v prefix
+        required: true
+        type: string
+      dry_run:
+        description: Prepare the SVN change without committing
+        type: boolean
+        default: true
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -19,7 +26,7 @@ jobs:
   release:
     name: Semantic Release
     runs-on: kalle-works-arm64
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success'
     permissions:
       contents: write
       issues: write
@@ -30,13 +37,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # workflow_run doesn't check out the triggering commit by
-          # default (it defaults to the workflow FILE's own ref); pin
-          # explicitly to the exact commit CI just passed on. For the
-          # workflow_dispatch fallback there's no such SHA, so fall back
-          # to normal ref resolution (whatever the dispatch was run
-          # against, ordinarily main).
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}
+          # Use the exact main commit that passed CI.
+          ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
 
       - uses: actions/setup-node@v4
@@ -62,8 +64,8 @@ jobs:
             echo "released=false" >> "$GITHUB_OUTPUT"
           fi
 
-  publish-wordpress-org:
-    name: Build, verify, and deploy to WordPress.org
+  package:
+    name: Build and verify the GitHub release ZIP
     needs: release
     if: needs.release.outputs.released == 'true'
     runs-on: kalle-works-arm64
@@ -133,36 +135,69 @@ jobs:
         run: bash bin/verify-zip-install.sh "${SLUG}-${VERSION}.zip"
 
       - name: Upload the verified zip to the GitHub release
-        # Runs regardless of whether the SVN deploy step below can succeed
-        # yet, so every release always gets a downloadable, verified zip
-        # attached — not contingent on the one-time WordPress.org
-        # submission having happened already.
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "v${VERSION}" "${SLUG}-${VERSION}.zip" --clobber --repo "${{ github.repository }}"
 
-      - name: Check whether SVN credentials are configured yet
-        # wordpress.org submission is a one-time manual step (see readme.txt
-        # and the repo's own notes) that happens after this workflow first
-        # exists; until SVN_USERNAME/SVN_PASSWORD are added as repo secrets,
-        # the deploy step below is skipped rather than failing the whole
-        # workflow run on every push to main.
-        id: svn_check
+  wordpress:
+    name: Publish verified ZIP to WordPress.org
+    needs: [release, package]
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' &&
+      (needs.package.result == 'success' ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish_version != '')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ inputs.publish_version || needs.release.outputs.version }}
+      SLUG: euromail-smtp-email-api
+    steps:
+      - name: Require the latest published release and verify its ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
-          if [ -n "${{ secrets.SVN_USERNAME }}" ] && [ -n "${{ secrets.SVN_PASSWORD }}" ]; then
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::SVN_USERNAME/SVN_PASSWORD are not set — skipping the WordPress.org SVN deploy step. This is expected before the plugin has been submitted to and approved on WordPress.org."
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          zip="$SLUG-$VERSION.zip"
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$RUNNER_TEMP/release.json"
+          digest=$(jq -er --arg tag "v$VERSION" --arg zip "$zip" '
+            select(.tag_name == $tag and (.draft | not) and (.prerelease | not))
+            | .assets[] | select(.name == $zip and .state == "uploaded")
+            | .digest | select(test("^sha256:[a-f0-9]{64}$"))
+          ' "$RUNNER_TEMP/release.json")
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern "$zip"
+          printf '%s  %s\n' "${digest#sha256:}" "$zip" | sha256sum -c -
+          unzip -q "$zip" -d pkg
+          test -d "pkg/$SLUG"
+          if find pkg -type l -print -quit | grep -q .; then
+            echo "::error::Unexpected symlink in release package"
+            exit 1
           fi
 
-      - name: Deploy build/ to the WordPress.org plugin SVN repository
-        if: steps.svn_check.outputs.configured == 'true'
-        uses: 10up/action-wordpress-plugin-deploy@2.3.0
+      - name: Get the matching directory screenshots and package checks
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: v${{ env.VERSION }}
+          path: source
+          persist-credentials: false
+
+      - name: Verify the plugin, readme and bundled SDK against the tag
+        run: |
+          bash source/bin/verify-dist-contents.sh "pkg/$SLUG"
+          cmp source/euromail.php "pkg/$SLUG/euromail.php"
+          cmp source/readme.txt "pkg/$SLUG/readme.txt"
+          grep -Fx "Stable tag: $VERSION" "pkg/$SLUG/readme.txt"
+          grep -F "define( 'EUROMAIL_VERSION', '$VERSION' );" "pkg/$SLUG/euromail.php"
+
+      - name: Commit trunk, release tag and screenshots to WordPress.org
+        uses: 10up/action-wordpress-plugin-deploy@54bd289b8525fd23a5c365ec369185f2966529c2 # 2.3.0
+        with:
+          dry-run: ${{ inputs.dry_run || false }}
         env:
-          SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
-          SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
-          SLUG: ${{ env.SLUG }}
-          VERSION: ${{ env.VERSION }}
-          BUILD_DIR: build
-          ASSETS_DIR: .wordpress-org
+          SVN_USERNAME: ${{ inputs.dry_run && 'dry-run' || secrets.SVN_USERNAME }}
+          SVN_PASSWORD: ${{ inputs.dry_run && 'dry-run' || secrets.SVN_PASSWORD }}
+          BUILD_DIR: pkg/euromail-smtp-email-api
+          ASSETS_DIR: source/.wordpress-org
