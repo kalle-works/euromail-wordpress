@@ -163,13 +163,23 @@ class Euromail_Site_Health {
 		}
 
 		try {
-			Euromail_Key_Check::access( $client );
+			$access = Euromail_Key_Check::access( $client );
 		} catch ( Throwable $e ) {
 			return $this->fail(
 				$result,
 				'critical',
 				__( 'Euromail cannot reach the API', 'euromail-smtp-email-api' ),
 				$e->getMessage()
+			);
+		}
+
+		if ( Euromail_Key_Check::LIMITED === $access ) {
+			$result['label']       = __( 'Euromail recognizes the API key', 'euromail-smtp-email-api' );
+			$result['description'] = '<p>' . esc_html__( 'The key has limited permissions, and this check cannot tell whether they include sending. Use Send Test to find out.', 'euromail-smtp-email-api' ) . '</p>';
+			$result['actions']     = sprintf(
+				'<p><a href="%s">%s</a></p>',
+				esc_url( admin_url( 'admin.php?page=euromail-test' ) ),
+				esc_html__( 'Open Send Test', 'euromail-smtp-email-api' )
 			);
 		}
 
