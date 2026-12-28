@@ -1,3 +1,9 @@
+## [1.3.0](https://github.com/kalle-works/euromail-wordpress/compare/v1.2.2...v1.3.0) (2026-12-28)
+
+### Features
+
+* show delivery status on WooCommerce orders ([#17](https://github.com/kalle-works/euromail-wordpress/issues/17)) ([911ec1c](https://github.com/kalle-works/euromail-wordpress/commit/911ec1c69222698951ffbfbc9c985e53a0e29509))
+
 ## [1.2.2](https://github.com/kalle-works/euromail-wordpress/compare/v1.2.1...v1.2.2) (2026-12-28)
 
 ### Bug Fixes
