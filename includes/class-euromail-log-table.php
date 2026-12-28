@@ -226,7 +226,7 @@ class Euromail_Log_Table extends WP_List_Table {
 			case 'status':
 				$reason = self::failure_reason( $item );
 				return esc_html( self::status_label( $item['status'] ) ) .
-					( '' !== $reason ? '<br /><span class="description">' . esc_html( wp_html_excerpt( $reason, 140, '…' ) ) . '</span>' : '' );
+					( '' !== $reason ? '<br /><span class="description">' . esc_html( self::shorten( $reason, 140 ) ) . '</span>' : '' );
 
 			case 'created_at':
 			case 'mail_to':
@@ -253,6 +253,18 @@ class Euromail_Log_Table extends WP_List_Table {
 		$reason = Euromail_Delivery_Event::failure_reason( is_array( $events ) ? $events : array() );
 
 		return '' !== $reason ? $reason : (string) ( $row['error'] ?? '' );
+	}
+
+	/**
+	 * Mail servers write addresses as <name@example.com>, which
+	 * wp_html_excerpt() would remove as a tag.
+	 *
+	 * @param string $text   Plain text. Escape the result.
+	 * @param int    $length Most characters to keep.
+	 * @return string
+	 */
+	public static function shorten( $text, $length ) {
+		return mb_strlen( $text ) > $length ? mb_substr( $text, 0, $length ) . '…' : $text;
 	}
 
 	public function prepare_items() {

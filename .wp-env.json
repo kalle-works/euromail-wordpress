@@ -17,6 +17,8 @@
       "config": {
         "WP_DEBUG": true,
         "SCRIPT_DEBUG": true,
+        "WP_MEMORY_LIMIT": "256M",
+        "WP_MAX_MEMORY_LIMIT": "512M",
         "EUROMAIL_API_BASE_URL": "http://host.docker.internal:8825"
       }
     },
