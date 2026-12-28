@@ -116,6 +116,9 @@ class Test_Euromail_Site_Health extends WP_UnitTestCase {
 		$result = $this->site_health->run_test();
 
 		$this->assertSame( 'good', $result['status'] );
+		$this->assertSame( 'Euromail API connection verified', $result['label'] );
+		$this->assertStringContainsString( 'Sending has not been tested', $result['description'] );
+		$this->assertStringContainsString( 'page=euromail-test', $result['actions'] );
 	}
 
 	public function test_api_backend_with_failing_account_call_is_critical_with_the_exception_message() {
@@ -126,7 +129,28 @@ class Test_Euromail_Site_Health extends WP_UnitTestCase {
 		$result = $this->site_health->run_test();
 
 		$this->assertSame( 'critical', $result['status'] );
+		$this->assertSame( 'Euromail API verification failed', $result['label'] );
 		$this->assertStringContainsString( 'invalid key', $result['description'] );
+	}
+
+	/**
+	 * A key limited to sending cannot read the account. The service answers
+	 * so only after recognising the key, so the site is not broken. Whether
+	 * the key may send is unknown, and the result must not claim it.
+	 */
+	public function test_api_backend_with_a_limited_key_is_recognized_but_sending_untested() {
+		update_option( 'euromail_backend', 'api' );
+		update_option( 'euromail_api_key', 'em_live_test' );
+		$refusal = new EuroMail\Exceptions\AuthenticationException( 'no scope', 403, 'permission_error', 'INSUFFICIENT_SCOPE' );
+		add_filter( 'euromail_site_health_client', $this->fake_client_filter( Euromail_Test_Site_Health_Account_Resource::failing( $refusal ) ) );
+
+		$result = $this->site_health->run_test();
+
+		$this->assertSame( 'good', $result['status'] );
+		$this->assertSame( 'Euromail recognizes the API key', $result['label'] );
+		$this->assertStringContainsString( 'cannot tell whether they include sending', $result['description'] );
+		$this->assertStringNotContainsString( 'able to send', $result['description'] );
+		$this->assertStringContainsString( 'page=euromail-test', $result['actions'] );
 	}
 
 	public function test_smtp_backend_incomplete_is_critical() {

@@ -636,7 +636,7 @@ class Euromail_Admin {
 		// Exception subclass to simulate it — a catch(Exception) wrapped
 		// around them would swallow that and misreport success as failure.
 		try {
-			$account = $client->account->get();
+			$access = Euromail_Key_Check::access( $client );
 		} catch ( Exception $e ) {
 			wp_send_json_error( array( 'message' => $e->getMessage() ) );
 			return;
@@ -644,8 +644,9 @@ class Euromail_Admin {
 
 		wp_send_json_success(
 			array(
-				'message' => __( 'Connection verified.', 'euromail-smtp-email-api' ),
-				'account' => $account,
+				'message' => Euromail_Key_Check::FULL === $access
+					? __( 'Connection verified.', 'euromail-smtp-email-api' )
+					: __( 'The key is valid and has limited permissions. Save it, then send a test email to check that it can send.', 'euromail-smtp-email-api' ),
 			)
 		);
 	}
