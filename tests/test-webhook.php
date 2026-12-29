@@ -332,6 +332,114 @@ class Test_Euromail_Webhook_Controller extends WP_UnitTestCase {
 		$this->assertNull( $second['payload'] );
 	}
 
+	public function test_stale_api_retry_preserves_existing_recipient_tracking() {
+		update_option( 'euromail_webhook_secret', 'shh' );
+		update_option( 'euromail_api_key', 'em_live_mock' );
+		update_option( 'euromail_backend', 'api' );
+		update_option( 'euromail_queue_enabled', '1' );
+
+		global $wpdb;
+		$table     = Euromail_Logger::table_name();
+		$keys      = array();
+		$intercept = function ( $previous, $args ) use ( &$keys ) {
+			$message = json_decode( $args['body'], true );
+			$keys[]  = $message['idempotency_key'];
+			$copies  = array();
+			foreach ( $message['to'] as $index => $to ) {
+				$copies[] = array(
+					'id'         => "stale-copy-$index",
+					'message_id' => "stale-message-$index",
+					'to'         => $to,
+				);
+			}
+			return array(
+				'headers'  => array(),
+				'response' => array(
+					'code'    => 202,
+					'message' => 'Accepted',
+				),
+				'body'     => wp_json_encode( array( 'data' => $copies ) ),
+				'cookies'  => array(),
+			);
+		};
+		// Interrupt just the parent's finalization, after the recipient
+		// records have been saved. The next cron run must replay safely.
+		$skip_finalization = function ( $query ) use ( $table ) {
+			if ( 0 === strpos( $query, 'UPDATE' ) && false !== strpos( $query, $table ) && false !== strpos( $query, "`status` = 'sent'" ) ) {
+				return 'SELECT 1 WHERE 1 = 0';
+			}
+			return $query;
+		};
+		add_filter( 'pre_http_request', $intercept, 999, 2 );
+		try {
+			add_filter( 'query', $skip_finalization );
+			try {
+				$this->assertTrue( wp_mail( array( 'a@example.com', 'b@example.com' ), 'Stale receipt', 'Body' ) );
+			} finally {
+				remove_filter( 'query', $skip_finalization );
+			}
+			$child = Euromail_Logger::get_by_api_id( 'stale-copy-1' );
+			$this->assertNotNull( $child );
+			$id = (int) $child['parent_id'];
+			$this->assertSame( 'sending', Euromail_Logger::get( $id )['status'] );
+
+			// A site may have upgraded after the interrupted write, so an
+			// already-recorded child may still have the old random key.
+			Euromail_Logger::update( $child['id'], array( 'idempotency_key' => wp_generate_uuid4() ) );
+			$body = $this->real_body( 'bounced', 'stale-copy-1' );
+			$this->assertSame( 200, $this->dispatch( $body, $this->sign( $body, 'shh' ), 'bounced' )->get_status() );
+			$before = Euromail_Logger::get( $child['id'] );
+
+			$wpdb->update( $table, array( 'updated_at' => '2000-01-01 00:00:00' ), array( 'id' => $id ) );
+			Euromail_Queue::process();
+
+			$this->assertCount( 2, $keys );
+			$this->assertSame( $keys[0], $keys[1] );
+			$this->assertSame( 'sent', Euromail_Logger::get( $id )['status'] );
+			$this->assertSame( $before, Euromail_Logger::get( $child['id'] ) );
+			$this->assertSame( 'bounced', $before['status'] );
+			$this->assertSame(
+				1,
+				(int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . $table . ' WHERE parent_id = %d', $id ) ) // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
+			);
+		} finally {
+			remove_filter( 'pre_http_request', $intercept, 999 );
+		}
+	}
+
+	public function test_late_acceptance_does_not_demote_a_delivered_submission() {
+		update_option( 'euromail_webhook_secret', 'shh' );
+		$id    = $this->insert_row( array( 'status' => 'sending', 'api_id' => null ) );
+		$email = array(
+			'from'    => 'sender@example.com',
+			'subject' => 'Late response',
+		);
+		$copy   = array(
+			'api_id'     => 'late-copy-0',
+			'message_id' => 'late-message-0',
+			'mail_to'    => 'a@example.com',
+		);
+		$result = $copy + array(
+			'backend' => 'api',
+			'copies'  => array(
+				$copy,
+				array(
+					'api_id'     => 'late-copy-1',
+					'message_id' => 'late-message-1',
+					'mail_to'    => 'b@example.com',
+				),
+			),
+		);
+		Euromail_Mailer::record_acceptance( $id, $email, $result, 1 );
+		$body = $this->real_body( 'delivered', 'late-copy-0' );
+		$this->assertSame( 200, $this->dispatch( $body, $this->sign( $body, 'shh' ), 'delivered' )->get_status() );
+		$before = Euromail_Logger::get( $id );
+		$this->assertSame( 'delivered', $before['status'] );
+
+		Euromail_Mailer::record_acceptance( $id, $email, $result, 2 );
+		$this->assertSame( $before, Euromail_Logger::get( $id ) );
+	}
+
 	public function test_new_signature_cannot_restart_an_old_event_window() {
 		update_option( 'euromail_webhook_secret', 'shh' );
 		$body = $this->real_body( 'sent', 'missing', array( 'timestamp' => gmdate( 'c', time() - 180 ) ) );

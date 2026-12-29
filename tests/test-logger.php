@@ -57,6 +57,61 @@ class Test_Euromail_Logger extends WP_UnitTestCase {
 		$this->assertSame( 0, $second_id, 'A failed insert must return 0, not the previous successful insert_id.' );
 	}
 
+	public function test_create_recipient_copy_reuses_a_concurrent_insert() {
+		global $wpdb;
+
+		$parent_id = Euromail_Logger::create( $this->base_row() );
+		$data      = array(
+			'parent_id' => $parent_id,
+			'api_id'    => 'copy-api-id',
+			'status'    => 'sent',
+		);
+		$table           = Euromail_Logger::table_name();
+		$competing_id    = 0;
+		$competing_write = function ( $query ) use ( $table, &$competing_id ) {
+			global $wpdb;
+
+			if ( ! $competing_id && 0 === strpos( $query, 'INSERT INTO' ) && false !== strpos( $query, $table ) ) {
+				// Interleave the winning write after the original lookup but
+				// before its insert. The database's uniqueness check is real.
+				$competing_id = -1;
+				$wpdb->query( $query ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+				$competing_id = (int) $wpdb->insert_id;
+			}
+			return $query;
+		};
+		add_filter( 'query', $competing_write );
+		try {
+			$id = Euromail_Logger::create_recipient_copy( $data );
+		} finally {
+			remove_filter( 'query', $competing_write );
+		}
+
+		$this->assertGreaterThan( 0, $competing_id );
+		$this->assertSame( $competing_id, $id );
+		$this->assertSame( $id, Euromail_Logger::create_recipient_copy( $data ) );
+		$this->assertSame( 'copy-api-id', Euromail_Logger::get( $id )['api_id'] );
+	}
+
+	public function test_recipient_copy_key_conflict_does_not_reuse_an_unrelated_row() {
+		$data = array(
+			'parent_id' => Euromail_Logger::create( $this->base_row() ),
+			'api_id'    => 'copy-api-id',
+			'status'    => 'sent',
+		);
+		$id   = Euromail_Logger::create_recipient_copy( $data );
+		$this->assertGreaterThan( 0, $id );
+		$key = Euromail_Logger::get( $id )['idempotency_key'];
+		$this->assertSame( 36, strlen( $key ) );
+		Euromail_Logger::delete( $id );
+
+		$unrelated = Euromail_Logger::create( array( 'idempotency_key' => $key ) );
+		$this->assertGreaterThan( 0, $unrelated );
+		$before = Euromail_Logger::get( $unrelated );
+		$this->assertSame( 0, Euromail_Logger::create_recipient_copy( $data ) );
+		$this->assertSame( $before, Euromail_Logger::get( $unrelated ) );
+	}
+
 	public function test_update_is_a_noop_for_id_zero() {
 		$result = Euromail_Logger::update( 0, array( 'status' => 'sent' ) );
 

@@ -292,7 +292,7 @@ class Euromail_Mailer {
 			$fields['mail_to'] = $result['copies'][0]['mail_to'];
 			$order_columns     = array_filter( array_intersect_key( (array) Euromail_Logger::get( $log_id ), array_flip( array( 'order_id', 'email_type' ) ) ) );
 			foreach ( array_slice( $result['copies'], 1 ) as $copy ) {
-				$child = Euromail_Logger::create(
+				$child = Euromail_Logger::create_recipient_copy(
 					$copy + $order_columns + array(
 						'status'    => 'sent',
 						'backend'   => 'api',
@@ -307,7 +307,11 @@ class Euromail_Mailer {
 				}
 			}
 		}
-		self::finalize_log( $log_id, 'sent', $email, $fields );
+		// A second API worker can finish after a webhook has already advanced
+		// the submission row. Record acceptance only once; never demote a
+		// receiving-server outcome back to provider acceptance.
+		$where = 'api' === $result['backend'] && ! empty( $result['api_id'] ) ? array( 'api_id' => null ) : array();
+		self::finalize_log( $log_id, 'sent', $email, $fields, $where );
 	}
 
 	/**
@@ -323,8 +327,9 @@ class Euromail_Mailer {
 	 * @param string $status 'sent' or 'failed'.
 	 * @param array  $email  Canonical email array, for payload redaction.
 	 * @param array  $fields Additional column values for this transition (backend, message_id, attempts, error, next_attempt_at, ...). Must not set 'status' or 'payload'; those are always this method's own.
+	 * @param array  $where  Extra conditions for a guarded update.
 	 */
-	public static function finalize_log( $log_id, $status, array $email, array $fields ) {
+	public static function finalize_log( $log_id, $status, array $email, array $fields, array $where = array() ) {
 		if ( $log_id <= 0 ) {
 			return;
 		}
@@ -334,7 +339,7 @@ class Euromail_Mailer {
 		$fields['status']  = $status;
 		$fields['payload'] = $store_body ? wp_json_encode( self::redact_payload_for_storage( $email ) ) : null;
 
-		Euromail_Logger::update( $log_id, $fields );
+		Euromail_Logger::update( $log_id, $fields, $where );
 	}
 
 	/**
