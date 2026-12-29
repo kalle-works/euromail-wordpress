@@ -32,6 +32,11 @@ The aim is organic discovery of EuroMail, not adding general-purpose SEO functio
 - [ ] **Localize high-value discovery content.** Prioritize languages from actual demand, initially assess English and Finnish. Keep translations accurate and in sync with released features; check localized metadata, canonical/hreflang where applicable, and translated setup instructions.
 - [ ] **Track organic acquisition and feedback.** Use existing authorized data sources where available: directory stats, Search Console, and privacy-conscious website analytics. Track discoverability, listing engagement, installs and activation/retention only when measurable; label unknowns. Review support themes and fix real blockers. Never manufacture reviews, manipulate rankings, or add tracking to the plugin without an explicit decision.
 
+## P1 — WordPress admin design
+
+- [ ] **Make test sends easier to configure.** Show which methods are available before submitting. Keep independent SMTP, require an explicit choice if the default is unavailable, and preserve the log link and delivery caveats. Verify keyboard interaction, narrow screens and mock mail.
+- [ ] **Improve one screen at a time.** Build on the setup and diagnosis guidance in #13. Prioritize a clear next action on the overview and settings screens, then make the log, recipient timeline and WooCommerce panel easier to scan. Keep native WordPress navigation and accessible controls. Refresh directory screenshots after release.
+
 ## P1 — WooCommerce automation
 
 These depend on reliable delivery and the hosted automation service. Do not make independent SMTP dependent on a EuroMail account.
