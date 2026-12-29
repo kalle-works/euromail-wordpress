@@ -2,14 +2,18 @@
 
 Observed on 2026-12-29. This is a development reference, not a change to the live listing or evidence of SEO lift. See [TODOS.md](../TODOS.md) for priorities and [VISION.md](https://github.com/kalle-works/euromail.dev/blob/main/VISION.md) for the goal: a WordPress owner can configure mail in two minutes with credentials ready and diagnose each recipient's outcome in 30 seconds. Those are targets, not measured marketing claims.
 
-## Current public listing
+## Release follow-up on 2026-12-29
+
+The [WordPress.org listing](https://en-gb.wordpress.org/plugins/euromail-smtp-email-api/) subsequently showed [v1.4.0](https://github.com/kalle-works/euromail-wordpress/releases/tag/v1.4.0). The [verified deployment](https://github.com/kalle-works/euromail-wordpress/actions/runs/52467430320) included the EuroMail SVG and both PNG icons in SVN revision 3899554. The new setup guidance, test form and log explanations shipped together. Refresh the four screenshots with synthetic data before using them to illustrate this version. Record the icon and UI changes when interpreting later acquisition signals. The proposed short description below is still a draft.
+
+## Public listing before v1.4.0
 
 - [EuroMail – SMTP, Email Log & Delivery Tracking](https://en-gb.wordpress.org/plugins/euromail-smtp-email-api/), by `lamminpaa`; slug `euromail-smtp-email-api`. Directory version **1.3.0**, matching the [2026-12-28 GitHub release](https://github.com/kalle-works/euromail-wordpress/releases/tag/v1.3.0) and its [tagged readme](https://github.com/kalle-works/euromail-wordpress/blob/v1.3.0/readme.txt). The directory showed a recent update (15 hours ago at observation, not an exact publication timestamp).
 - Active installations: **fewer than 10**, a rounded directory bucket, not a count of installs, activations or customers. Zero public reviews; the [plugin's own support forum](https://wordpress.org/support/plugin/euromail-smtp-email-api/) displayed no topics. This does not rule out feedback through other channels.
 - WordPress 5.7+, tested up to 7.2; PHP 7.4+. The listed language was English (US). The five tags were SMTP, email log, WooCommerce, email delivery and transactional email. [The email delivery tag archive](https://wordpress.org/plugins/tags/email-delivery/) includes the plugin; this is not a search ranking.
 - The title already communicates SMTP, logging and tracking. The short description advertises SMTP/API sending and logs, delivery and bounce events, but not account-free independent SMTP or order-level diagnostics. The longer description explains WooCommerce orders; the fact that independent SMTP does not require an account comes much later. Four screenshot captions cover settings, the log, one log entry and test sending; none describes the order panel.
 
-### What the released version can claim
+### Claims verified for v1.3.0
 
 Ground claims in the tagged readme and release above, not unreleased main or open PRs.
 

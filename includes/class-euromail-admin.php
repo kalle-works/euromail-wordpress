@@ -38,6 +38,13 @@ class Euromail_Admin {
 	public $log_page_hook;
 
 	/**
+	 * Hook suffix returned when the Send Test page is registered.
+	 *
+	 * @var string|false
+	 */
+	private $test_page_hook;
+
+	/**
 	 * Hook into WordPress.
 	 */
 	public function init() {
@@ -68,7 +75,7 @@ class Euromail_Admin {
 			array( $this, 'render_settings_page' )
 		);
 
-		add_submenu_page(
+		$this->test_page_hook = add_submenu_page(
 			'euromail',
 			__( 'Send Test', 'euromail-smtp-email-api' ),
 			__( 'Send Test', 'euromail-smtp-email-api' ),
@@ -103,11 +110,15 @@ class Euromail_Admin {
 	}
 
 	/**
-	 * Enqueue admin.js only on our own pages.
+	 * Load plugin assets only where needed.
 	 *
 	 * @param string $hook Current admin page hook.
 	 */
 	public function enqueue_assets( $hook ) {
+		if ( $this->test_page_hook && $hook === $this->test_page_hook ) {
+			wp_enqueue_style( 'euromail-send-test', EUROMAIL_PLUGIN_URL . 'assets/send-test.css', array(), EUROMAIL_VERSION );
+		}
+
 		if ( false === strpos( $hook, 'euromail' ) ) {
 			return;
 		}
@@ -176,6 +187,8 @@ class Euromail_Admin {
 		$webhook_secret        = Euromail_Settings::get( 'euromail_webhook_secret' );
 		$webhook_secret_locked = defined( 'EUROMAIL_WEBHOOK_SECRET' ) && '' !== EUROMAIL_WEBHOOK_SECRET;
 		$webhook_url           = rest_url( 'euromail/v1/webhook' );
+		$primary_ready         = Euromail_Settings::is_primary_configured();
+		$can_test              = Euromail_Settings::is_default_configured();
 
 		?>
 		<div class="wrap">
@@ -183,11 +196,33 @@ class Euromail_Admin {
 
 			<?php settings_errors( 'euromail_settings' ); ?>
 
-			<?php if ( Euromail_Settings::is_configured() ) : ?>
-				<p><a class="button" href="<?php echo esc_url( admin_url( 'admin.php?page=euromail-test' ) ); ?>"><?php esc_html_e( 'Send a test with saved settings', 'euromail-smtp-email-api' ); ?></a></p>
-			<?php else : ?>
-				<p><?php esc_html_e( 'Choose API or SMTP, enter the connection details and save your changes. Then send a test email to check the connection.', 'euromail-smtp-email-api' ); ?></p>
-			<?php endif; ?>
+			<h2><?php esc_html_e( 'Check your first email', 'euromail-smtp-email-api' ); ?></h2>
+			<ol>
+				<li>
+					<a href="#euromail_backend"><?php esc_html_e( 'Choose a sending backend', 'euromail-smtp-email-api' ); ?></a>
+					<?php if ( $primary_ready ) : ?>
+						<?php echo 'smtp' === $backend ? esc_html__( 'SMTP settings configured. Send a test to check the connection.', 'euromail-smtp-email-api' ) : esc_html__( 'API key configured. Verify the key, then send a test to check sending.', 'euromail-smtp-email-api' ); ?>
+					<?php elseif ( 'smtp' === $backend ) : ?>
+						<a href="#euromail_smtp_host"><?php esc_html_e( 'Enter your SMTP host and, if authentication is enabled, your username and password.', 'euromail-smtp-email-api' ); ?></a>
+					<?php else : ?>
+						<a href="#euromail_api_key"><?php esc_html_e( 'Enter your API key or switch to SMTP to use your own provider.', 'euromail-smtp-email-api' ); ?></a>
+					<?php endif; ?>
+					<?php if ( ! $primary_ready && $can_test ) : ?>
+						<strong><?php esc_html_e( 'Only the fallback is configured. A default test will use it.', 'euromail-smtp-email-api' ); ?></strong>
+					<?php endif; ?>
+				</li>
+				<li><a href="#euromail_force_from_enabled"><?php esc_html_e( 'Check the From address', 'euromail-smtp-email-api' ); ?></a>
+					<?php esc_html_e( 'Use a sender your provider allows. Save any changes before testing.', 'euromail-smtp-email-api' ); ?>
+				</li>
+				<li>
+					<?php if ( $can_test ) : ?>
+						<a class="button" href="<?php echo esc_url( admin_url( 'admin.php?page=euromail-test' ) ); ?>"><?php esc_html_e( 'Send a test with saved settings', 'euromail-smtp-email-api' ); ?></a>
+					<?php else : ?>
+						<?php esc_html_e( 'Save the connection details to enable a default test.', 'euromail-smtp-email-api' ); ?>
+					<?php endif; ?>
+					<?php esc_html_e( 'Open the test log entry to see which service handled it. After a successful test, check an ordinary site email, such as a password reset for your own test account.', 'euromail-smtp-email-api' ); ?>
+				</li>
+			</ol>
 
 			<form method="post" action="">
 				<?php wp_nonce_field( 'euromail_settings', 'euromail_settings_nonce' ); ?>
@@ -685,10 +720,15 @@ class Euromail_Admin {
 		<div class="wrap">
 			<h1><?php esc_html_e( 'Euromail – Send Test', 'euromail-smtp-email-api' ); ?></h1>
 
-			<?php if ( ! Euromail_Settings::is_configured() ) : ?>
-				<p><?php esc_html_e( 'Save an API key or SMTP settings before sending a test.', 'euromail-smtp-email-api' ); ?>
+			<?php if ( ! Euromail_Settings::is_default_configured() ) : ?>
+				<p><?php esc_html_e( 'The default connection is incomplete. Check your selected sending backend and its credentials.', 'euromail-smtp-email-api' ); ?>
 					<a href="<?php echo esc_url( admin_url( 'admin.php?page=euromail' ) ); ?>"><?php esc_html_e( 'Open settings', 'euromail-smtp-email-api' ); ?></a>
+					<?php if ( Euromail_Settings::is_configured() ) : ?>
+						<?php esc_html_e( 'You can still force a test through another configured backend.', 'euromail-smtp-email-api' ); ?>
+					<?php endif; ?>
 				</p>
+			<?php elseif ( ! Euromail_Settings::is_primary_configured() ) : ?>
+				<p><?php esc_html_e( 'Only the fallback is configured. A default test will use it.', 'euromail-smtp-email-api' ); ?></p>
 			<?php endif; ?>
 
 			<?php if ( null !== $result ) : ?>
@@ -705,37 +745,50 @@ class Euromail_Admin {
 				</p></div>
 			<?php endif; ?>
 
-			<form method="post" action="">
+			<?php
+			$default_available = Euromail_Settings::is_configured() && ( new Euromail_Mailer() )->has_backends();
+			$api_available     = $this->can_force_test( 'api' );
+			$smtp_available    = $this->can_force_test( 'smtp' );
+			?>
+			<form class="euromail-test" method="post" action="">
 				<?php wp_nonce_field( 'euromail_send_test', 'euromail_send_test_nonce' ); ?>
 
-				<table class="form-table">
-					<tr>
-						<th scope="row"><label for="euromail_test_to"><?php esc_html_e( 'To', 'euromail-smtp-email-api' ); ?></label></th>
-						<td><input type="email" id="euromail_test_to" name="euromail_test_to" value="<?php echo esc_attr( $default_to ); ?>" class="regular-text" required /></td>
-					</tr>
-					<tr>
-						<th scope="row"><?php esc_html_e( 'Format', 'euromail-smtp-email-api' ); ?></th>
-						<td>
-							<label><input type="radio" name="euromail_test_format" value="html" checked /> <?php esc_html_e( 'HTML', 'euromail-smtp-email-api' ); ?></label>
-							&nbsp;
-							<label><input type="radio" name="euromail_test_format" value="plain" /> <?php esc_html_e( 'Plain text', 'euromail-smtp-email-api' ); ?></label>
-						</td>
-					</tr>
-					<tr>
-						<th scope="row"><?php esc_html_e( 'Backend', 'euromail-smtp-email-api' ); ?></th>
-						<td>
-							<label><input type="radio" name="euromail_test_backend" value="default" checked /> <?php esc_html_e( 'Default (from Settings)', 'euromail-smtp-email-api' ); ?></label>
-							&nbsp;
-							<label><input type="radio" name="euromail_test_backend" value="api" /> <?php esc_html_e( 'Force API', 'euromail-smtp-email-api' ); ?></label>
-							&nbsp;
-							<label><input type="radio" name="euromail_test_backend" value="smtp" /> <?php esc_html_e( 'Force SMTP', 'euromail-smtp-email-api' ); ?></label>
-						</td>
-					</tr>
-				</table>
-
-				<p class="submit">
-					<input type="submit" name="euromail_send_test_submit" class="button-primary" value="<?php esc_attr_e( 'Send test email', 'euromail-smtp-email-api' ); ?>" />
-				</p>
+				<div class="euromail-test__recipient">
+					<label for="euromail_test_to"><?php esc_html_e( 'Recipient email', 'euromail-smtp-email-api' ); ?></label>
+					<input type="email" id="euromail_test_to" name="euromail_test_to" value="<?php echo esc_attr( $default_to ); ?>" required />
+				</div>
+				<fieldset>
+					<legend><?php esc_html_e( 'Format', 'euromail-smtp-email-api' ); ?></legend>
+					<div class="euromail-test__formats">
+						<label><input type="radio" name="euromail_test_format" value="html" checked /> <?php esc_html_e( 'HTML', 'euromail-smtp-email-api' ); ?></label>
+						<label><input type="radio" name="euromail_test_format" value="plain" /> <?php esc_html_e( 'Plain text', 'euromail-smtp-email-api' ); ?></label>
+					</div>
+				</fieldset>
+				<fieldset>
+					<legend><?php esc_html_e( 'Sending method', 'euromail-smtp-email-api' ); ?></legend>
+					<label class="euromail-test__method">
+						<input type="radio" name="euromail_test_backend" value="default" <?php checked( $default_available ); ?> <?php disabled( ! $default_available ); ?> required />
+						<span><?php esc_html_e( 'Site default', 'euromail-smtp-email-api' ); ?>
+							<small><?php echo $default_available ? esc_html__( 'Use your saved sending method and fallback rules.', 'euromail-smtp-email-api' ) : esc_html__( 'Default connection unavailable. Check your settings.', 'euromail-smtp-email-api' ); ?></small>
+						</span>
+					</label>
+					<label class="euromail-test__method">
+						<input type="radio" name="euromail_test_backend" value="api" <?php disabled( ! $api_available ); ?> required />
+						<span><?php esc_html_e( 'EuroMail API only', 'euromail-smtp-email-api' ); ?>
+							<small><?php echo $api_available ? esc_html__( 'Test the API without SMTP fallback.', 'euromail-smtp-email-api' ) : esc_html__( 'Unavailable. Check your API configuration.', 'euromail-smtp-email-api' ); ?></small>
+						</span>
+					</label>
+					<label class="euromail-test__method">
+						<input type="radio" name="euromail_test_backend" value="smtp" <?php disabled( ! $smtp_available ); ?> required />
+						<span><?php esc_html_e( 'SMTP only', 'euromail-smtp-email-api' ); ?>
+							<small><?php echo $smtp_available ? esc_html__( 'Test your SMTP server without API fallback.', 'euromail-smtp-email-api' ) : esc_html__( 'Unavailable. Check your SMTP configuration.', 'euromail-smtp-email-api' ); ?></small>
+						</span>
+					</label>
+				</fieldset>
+				<div class="euromail-test__actions">
+					<input type="submit" name="euromail_send_test_submit" class="button button-primary" value="<?php esc_attr_e( 'Send test email', 'euromail-smtp-email-api' ); ?>" <?php disabled( ! $default_available && ! $api_available && ! $smtp_available ); ?> />
+					<a href="<?php echo esc_url( admin_url( 'admin.php?page=euromail' ) ); ?>"><?php esc_html_e( 'Edit connections', 'euromail-smtp-email-api' ); ?></a>
+				</div>
 			</form>
 		</div>
 		<?php
@@ -848,6 +901,20 @@ class Euromail_Admin {
 	}
 
 	/**
+	 * Keep the form and the server-side override guard in sync.
+	 *
+	 * @param string $method Requested transport.
+	 * @return bool
+	 */
+	private function can_force_test( $method ) {
+		if ( 'api' === $method ) {
+			return Euromail_Settings::is_api_configured() && class_exists( 'Euromail_Api_Backend' );
+		}
+
+		return 'smtp' === $method && Euromail_Settings::is_smtp_configured() && class_exists( 'Euromail_Smtp_Backend' );
+	}
+
+	/**
 	 * Build a one-off `euromail_backends` filter callback that forces the
 	 * Send Test page's chosen backend, bypassing the normal
 	 * euromail_backend/euromail_fallback_enabled chain for this one send.
@@ -859,19 +926,23 @@ class Euromail_Admin {
 	private function build_backend_override_filter() {
 		$choice = isset( $_POST['euromail_test_backend'] ) ? sanitize_text_field( wp_unslash( $_POST['euromail_test_backend'] ) ) : 'default'; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- called only from send_test_email(), which verifies the nonce first.
 
-		if ( 'api' === $choice && Euromail_Settings::is_api_configured() && class_exists( 'Euromail_Api_Backend' ) ) {
+		if ( 'default' === $choice ) {
+			return null;
+		}
+
+		if ( ! $this->can_force_test( $choice ) ) {
+			return false;
+		}
+
+		if ( 'api' === $choice ) {
 			return function () {
 				return array( 'api' => new Euromail_Api_Backend() );
 			};
 		}
 
-		if ( 'smtp' === $choice && Euromail_Settings::is_smtp_configured() && class_exists( 'Euromail_Smtp_Backend' ) ) {
-			return function () {
-				return array( 'smtp' => new Euromail_Smtp_Backend() );
-			};
-		}
-
-		return 'default' === $choice ? null : false;
+		return function () {
+			return array( 'smtp' => new Euromail_Smtp_Backend() );
+		};
 	}
 
 	/**
@@ -1069,6 +1140,12 @@ class Euromail_Admin {
 				<div class="notice notice-error"><p><?php esc_html_e( 'This log entry no longer exists.', 'euromail-smtp-email-api' ); ?></p></div>
 				<?php return; ?>
 			<?php endif; ?>
+
+			<h2><?php esc_html_e( 'What happened?', 'euromail-smtp-email-api' ); ?></h2>
+			<p class="euromail-delivery-guidance">
+				<strong><?php echo esc_html( Euromail_Log_Table::status_label( $row['status'] ) ); ?></strong>
+				<?php echo esc_html( Euromail_Log_Table::delivery_guidance( $row ) ); ?>
+			</p>
 
 			<?php if ( 'api' === $row['backend'] && ! empty( $row['api_id'] ) ) : ?>
 				<p>

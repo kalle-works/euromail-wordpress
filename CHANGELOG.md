@@ -1,3 +1,10 @@
+## [1.4.0](https://github.com/kalle-works/euromail-wordpress/compare/v1.3.0...v1.4.0) (2026-12-29)
+
+### Features
+
+* guide WordPress setup and explain delivery outcomes in the log ([#13](https://github.com/kalle-works/euromail-wordpress/issues/13)) ([4e81109](https://github.com/kalle-works/euromail-wordpress/commit/4e81109efbe1c4545e3e600b460c5e14a24e5e84))
+* show available connections on the WordPress test email form ([#27](https://github.com/kalle-works/euromail-wordpress/issues/27)) ([5d4de14](https://github.com/kalle-works/euromail-wordpress/commit/5d4de140e004ea7185895c3cd478aa19befb223e))
+
 ## [1.3.0](https://github.com/kalle-works/euromail-wordpress/compare/v1.2.2...v1.3.0) (2026-12-28)
 
 ### Features

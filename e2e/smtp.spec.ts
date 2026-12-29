@@ -7,6 +7,11 @@ async function configureSmtp( page: Page ) {
 	await page.goto( '/wp-admin/admin.php?page=euromail' );
 
 	await page.selectOption( '#euromail_backend', 'smtp' );
+	await page.uncheck( '#euromail_fallback_enabled' );
+	const clearApiKey = page.locator( 'input[name="euromail_clear_api_key"]' );
+	if ( await clearApiKey.count() ) {
+		await clearApiKey.check();
+	}
 	await page.check( '#euromail_force_from_enabled' );
 	await page.fill( '#euromail_force_from_email', 'sender@example.com' );
 	await page.fill( '#euromail_force_from_name', 'Euromail Test' );
@@ -25,8 +30,11 @@ test.describe( 'SMTP backend (scenario 3)', () => {
 		await request.delete( `${ MAILPIT_URL }/api/v1/messages` );
 	} );
 
-	test( 'a test email sent through the SMTP backend arrives at MailPit', async ( { page, request } ) => {
-		await page.goto( '/wp-admin/admin.php?page=euromail-test' );
+	test( 'a test email sent through independent SMTP arrives at MailPit without an API key', async ( { page, request } ) => {
+		await expect( page.getByRole( 'heading', { name: 'Check your first email' } ) ).toBeVisible();
+		await expect( page.locator( '.wrap' ) ).toContainText( 'SMTP settings configured.' );
+		await expect( page.locator( 'input[name="euromail_clear_api_key"]' ) ).toHaveCount( 0 );
+		await page.getByRole( 'link', { name: 'Send a test with saved settings' } ).click();
 		await page.fill( '#euromail_test_to', 'recipient@example.com' );
 		await page.click( 'input[name="euromail_send_test_submit"]' );
 
@@ -42,9 +50,12 @@ test.describe( 'SMTP backend (scenario 3)', () => {
 		expect( message.From.Name ).toBe( 'Euromail Test' );
 		expect( message.To[ 0 ].Address ).toBe( 'recipient@example.com' );
 		expect( message.Subject ).toMatch( /^Euromail test email \[[a-f0-9]{8}-[a-f0-9]{4}\]$/ );
+		await page.locator( '.notice-success a' ).click();
+		await expect( page.locator( '.euromail-delivery-guidance' ) ).toContainText( 'The SMTP relay accepted the message. Receiving-server delivery is not confirmed.' );
+		await expect( page.getByRole( 'link', { name: 'Refresh status' } ) ).toHaveCount( 0 );
 	} );
 
-	test( 'the log table shows the send as delivered via the smtp backend', async ( { page } ) => {
+	test( 'the log table shows provider acceptance via the smtp backend', async ( { page } ) => {
 		await page.goto( '/wp-admin/admin.php?page=euromail-test' );
 		await page.fill( '#euromail_test_to', 'recipient@example.com' );
 		await page.click( 'input[name="euromail_send_test_submit"]' );
