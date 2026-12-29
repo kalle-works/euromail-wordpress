@@ -1,6 +1,6 @@
 # EuroMail for WordPress — TODOs
 
-Updated: 2026-12-28. This is the working backlog for the plugin. Product direction comes from [EuroMail's VISION.md](https://github.com/kalle-works/euromail.dev/blob/main/VISION.md). GitHub issues and PRs track implementation; this file records priority, scope and acceptance criteria.
+Updated: 2026-12-29. This is the working backlog for the plugin. Product direction comes from [EuroMail's VISION.md](https://github.com/kalle-works/euromail.dev/blob/main/VISION.md). GitHub issues and PRs track implementation; this file records priority, scope and acceptance criteria.
 
 ## How to work
 
@@ -34,8 +34,8 @@ The aim is organic discovery of EuroMail, not adding general-purpose SEO functio
 
 ## P1 — WordPress admin design
 
-- [ ] **Make test sends easier to configure.** Show which methods are available before submitting. Keep independent SMTP, require an explicit choice if the default is unavailable, and preserve the log link and delivery caveats. Verify keyboard interaction, narrow screens and mock mail.
-- [ ] **Improve one screen at a time.** Build on the setup and diagnosis guidance in #13. Prioritize a clear next action on the overview and settings screens, then make the log, recipient timeline and WooCommerce panel easier to scan. Keep native WordPress navigation and accessible controls. Refresh directory screenshots after release.
+- [ ] **Make test sends easier to configure.** Show which methods are available before submitting. Keep independent SMTP, require an explicit choice if the default is unavailable, and preserve the log link and delivery caveats. Verify keyboard interaction, narrow screens and mock mail. [PR #27](https://github.com/kalle-works/euromail-wordpress/pull/27) passed [250 PHP tests and 21 mock-mail browser scenarios](https://github.com/kalle-works/euromail-wordpress/actions/runs/52461539731), including keyboard selection at 360px. Awaiting final checks and release verification.
+- [ ] **Improve one screen at a time.** Build on the setup and diagnosis guidance in #13. Prioritize a clear next action on the overview and settings screens, then make the log, recipient timeline and WooCommerce panel easier to scan. Keep native WordPress navigation and accessible controls. Refresh directory screenshots after release. [PR #13](https://github.com/kalle-works/euromail-wordpress/pull/13) passed [253 PHP tests and 20 mock-mail scenarios](https://github.com/kalle-works/euromail-wordpress/actions/runs/52453966156). The two-minute setup and 30-second diagnosis goals still need timed participant sessions using its protocol.
 
 ## P1 — WooCommerce automation
 
