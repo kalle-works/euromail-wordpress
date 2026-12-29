@@ -60,8 +60,8 @@ class Test_Euromail_Logger extends WP_UnitTestCase {
 	public function test_create_recipient_copy_reuses_a_concurrent_insert() {
 		global $wpdb;
 
-		$parent_id = Euromail_Logger::create( $this->base_row() );
-		$data      = array(
+		$parent_id       = Euromail_Logger::create( $this->base_row() );
+		$data            = array(
 			'parent_id' => $parent_id,
 			'api_id'    => 'copy-api-id',
 			'status'    => 'sent',

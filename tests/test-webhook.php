@@ -409,8 +409,13 @@ class Test_Euromail_Webhook_Controller extends WP_UnitTestCase {
 
 	public function test_late_acceptance_does_not_demote_a_delivered_submission() {
 		update_option( 'euromail_webhook_secret', 'shh' );
-		$id    = $this->insert_row( array( 'status' => 'sending', 'api_id' => null ) );
-		$email = array(
+		$id     = $this->insert_row(
+			array(
+				'status' => 'sending',
+				'api_id' => null,
+			)
+		);
+		$email  = array(
 			'from'    => 'sender@example.com',
 			'subject' => 'Late response',
 		);
