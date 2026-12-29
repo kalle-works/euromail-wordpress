@@ -91,6 +91,7 @@ test( 'the receiving server accepting a message updates the log status and event
 	// ...and the detail view's events timeline must show the event.
 	await goToFirstRowDetail( page );
 	await expect( page.locator( 'table.form-table tr', { hasText: 'Status' } ).locator( 'td' ) ).toHaveText( 'Delivered' );
+	await expect( page.locator( '.euromail-delivery-guidance' ) ).toContainText( 'The receiving mail server accepted the message. Inbox placement is not confirmed.' );
 
 	const eventsSection = page.locator( 'table.form-table tr', { hasText: 'Events' } );
 	await expect( eventsSection ).toContainText( 'Accepted by the receiving server' );
