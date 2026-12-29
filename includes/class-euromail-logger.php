@@ -65,15 +65,67 @@ class Euromail_Logger {
 	}
 
 	/**
+	 * Record an additional API recipient exactly once per submission. A stale
+	 * worker may replay the same API acceptance after the other recipients
+	 * were recorded but before the submission row was finalized.
+	 *
+	 * @param array $data Metadata-only child row, including parent_id and api_id.
+	 * @return int Existing or new child row ID, or 0 on failure.
+	 */
+	public static function create_recipient_copy( array $data ) {
+		$parent_id = (int) $data['parent_id'];
+		$api_id    = (string) $data['api_id'];
+		$existing  = self::recipient_copy_id( $parent_id, $api_id );
+
+		if ( $existing ) {
+			// Includes older rows with random keys. Never replace webhook state.
+			return $existing;
+		}
+
+		// Metadata-only copies are never submitted to a transport. Use a
+		// reserved, deterministic key (36 characters) so the existing unique
+		// index arbitrates concurrent inserts without a schema migration.
+		$data['idempotency_key'] = 'copy:' . substr( hash( 'sha256', $parent_id . ':' . $api_id ), 0, 31 );
+
+		global $wpdb;
+		$suppressed = $wpdb->suppress_errors( true );
+		try {
+			$created = self::create( $data );
+		} finally {
+			$wpdb->suppress_errors( $suppressed );
+		}
+
+		// If another writer won the insert, accept only the matching child,
+		// not an unrelated row that happened to have the same key.
+		return $created ? $created : self::recipient_copy_id( $parent_id, $api_id );
+	}
+
+	/**
+	 * Find a previously recorded recipient, including rows from old versions.
+	 *
+	 * @param int    $parent_id Submission row ID.
+	 * @param string $api_id    Recipient's API acceptance ID.
+	 * @return int
+	 */
+	private static function recipient_copy_id( $parent_id, $api_id ) {
+		global $wpdb;
+
+		return (int) $wpdb->get_var(
+			$wpdb->prepare( 'SELECT id FROM ' . self::table_name() . ' WHERE parent_id = %d AND api_id = %s LIMIT 1', $parent_id, $api_id ) // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
+		);
+	}
+
+	/**
 	 * Update an existing log row. Always bumps updated_at. A no-op (never
 	 * touches the database) for id 0, since that means the row was never
 	 * created in the first place.
 	 *
-	 * @param int   $id   Row ID.
-	 * @param array $data Column values to change.
+	 * @param int   $id    Row ID.
+	 * @param array $data  Column values to change.
+	 * @param array $where Extra conditions for a guarded update.
 	 * @return bool
 	 */
-	public static function update( $id, array $data ) {
+	public static function update( $id, array $data, array $where = array() ) {
 		$id = (int) $id;
 
 		if ( $id <= 0 ) {
@@ -84,7 +136,7 @@ class Euromail_Logger {
 
 		$data['updated_at'] = current_time( 'mysql' );
 
-		return false !== $wpdb->update( self::table_name(), $data, array( 'id' => $id ) );
+		return false !== $wpdb->update( self::table_name(), $data, array( 'id' => $id ) + $where );
 	}
 
 	/**
