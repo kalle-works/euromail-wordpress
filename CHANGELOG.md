@@ -1,3 +1,9 @@
+## [1.4.1](https://github.com/kalle-works/euromail-wordpress/compare/v1.4.0...v1.4.1) (2026-12-29)
+
+### Bug Fixes
+
+* preserve recipient tracking when API acceptance is replayed ([#25](https://github.com/kalle-works/euromail-wordpress/issues/25)) ([109de57](https://github.com/kalle-works/euromail-wordpress/commit/109de5772f95624f0184278d02ce6c06e5b6a311))
+
 ## [1.4.0](https://github.com/kalle-works/euromail-wordpress/compare/v1.3.0...v1.4.0) (2026-12-29)
 
 ### Features
