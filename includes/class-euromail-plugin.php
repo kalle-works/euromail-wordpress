@@ -21,6 +21,10 @@ class Euromail_Plugin {
 		$mailer = new Euromail_Mailer();
 		add_filter( 'pre_wp_mail', array( $mailer, 'pre_wp_mail' ), 10, 2 );
 
+		// Order emails are sent from the storefront, cron and the admin.
+		$woocommerce = new Euromail_WooCommerce();
+		$woocommerce->init();
+
 		// Registered unconditionally (not only when is_admin()) so the cron
 		// runner — including `wp cron event run euromail_prune_logs` /
 		// `euromail_process_retry_queue` — can always find them.
@@ -38,6 +42,9 @@ class Euromail_Plugin {
 		if ( is_admin() && class_exists( 'Euromail_Admin' ) ) {
 			$admin = new Euromail_Admin();
 			$admin->init();
+
+			$failure_notice = new Euromail_Failure_Notice();
+			$failure_notice->init();
 		}
 
 		if ( is_admin() && class_exists( 'Euromail_Site_Health' ) ) {
@@ -61,8 +68,7 @@ class Euromail_Plugin {
 			return;
 		}
 
-		Euromail_Activator::create_log_table();
-		update_option( 'euromail_db_version', Euromail_Activator::DB_VERSION );
+		Euromail_Activator::upgrade();
 	}
 
 	/**

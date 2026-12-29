@@ -1,6 +1,6 @@
 # WordPress first-month checks
 
-Run on a disposable site with test accounts, a controlled SMTP relay and an API test inbox. Use fixtures for complaints and bounces. Never trigger a real complaint. Keep addresses, message bodies and credentials out of the results.
+Run on a disposable local site with test accounts, a mock API and a non-forwarding SMTP capture server such as Mailpit. Use synthetic delivery, complaint and bounce events. Never route tests to real recipients. Keep addresses, message bodies and credentials out of the results.
 
 ## First send
 
@@ -12,14 +12,14 @@ Give the tester a recipient and a subject. Start at the WordPress dashboard. Sto
 
 | Case | Expected answer |
 | --- | --- |
-| API sent | Check the recipient's latest status |
-| SMTP sent | Check the relay log, inbox placement unknown |
+| API sent | Provider acceptance only; refresh the recipient's status or check the provider log |
+| SMTP sent | Relay acceptance only; check the relay log for receiving-server delivery |
 | Sending | Check for a result before another attempt |
-| Retry scheduled | Wait for WP-Cron |
-| Retry due | Check scheduled tasks if it stays queued |
+| Retry scheduled | Wait for WP-Cron; acceptance may be uncertain |
+| Retry due | Check scheduled tasks and the provider log if it stays queued |
 | Acceptance unknown | Check the provider before resending |
 | Failed | Identify and fix the error |
-| Delivered | Check spam, quarantine and mailbox rules |
+| Delivered | Receiving server accepted; check spam, quarantine and mailbox rules |
 | Bounced | Read the reason and verify the address |
 | Complained | Stop sending and check suppression |
 

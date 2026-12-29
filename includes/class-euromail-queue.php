@@ -117,7 +117,7 @@ class Euromail_Queue {
 		}
 
 		if ( ! is_array( $email ) ) {
-			$error = __( 'Euromail: could not retry — the stored payload is missing or unreadable.', 'euromail-smtp-email-api' );
+			$error = __( 'Euromail: could not retry: the stored payload is missing or unreadable.', 'euromail-smtp-email-api' );
 
 			Euromail_Logger::update(
 				$id,

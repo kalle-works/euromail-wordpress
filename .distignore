@@ -21,6 +21,7 @@ phpcs.xml.dist
 .releaserc.json
 CHANGELOG.md
 README.md
+TODOS.md
 test-results
 playwright-report
 build

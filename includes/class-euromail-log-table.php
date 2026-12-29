@@ -153,29 +153,29 @@ class Euromail_Log_Table extends WP_List_Table {
 		switch ( $row['status'] ) {
 			case 'sent':
 				if ( 'smtp' === $row['backend'] ) {
-					return __( 'The SMTP relay accepted the message. Check the relay log for each recipient using the send time and Message ID, if available. Inbox delivery is unconfirmed.', 'euromail-smtp-email-api' );
+					return __( 'The SMTP relay accepted the message. Receiving-server delivery is not confirmed. Check the relay log for each recipient using the send time and Message ID, if available.', 'euromail-smtp-email-api' );
 				}
 				if ( 'api' === $row['backend'] && ! empty( $row['api_id'] ) ) {
-					return __( 'The API accepted the message for sending. Use Refresh status to check this recipient before sending again. Inbox delivery is unconfirmed.', 'euromail-smtp-email-api' );
+					return __( 'The API accepted the message for sending. Receiving-server delivery is not confirmed. Use Refresh status to check this recipient, or check the provider log if your key cannot read this email.', 'euromail-smtp-email-api' );
 				}
-				return __( 'The sending service accepted the message. Check its log by recipient and send time for delivery updates.', 'euromail-smtp-email-api' );
+				return __( 'The sending service accepted the message. Receiving-server delivery is not confirmed. Check its log by recipient and send time before sending again.', 'euromail-smtp-email-api' );
 			case 'sending':
 				return __( 'The send has no recorded result yet. Check the provider log and reload this entry before trying again to avoid duplicates.', 'euromail-smtp-email-api' );
 			case 'queued':
 				if ( empty( $row['next_attempt_at'] ) ) {
-					return __( 'A retry is queued without a recorded time. Check WP-Cron and the provider log before resending.', 'euromail-smtp-email-api' );
+					return __( 'A retry is queued without a recorded time. Acceptance may be uncertain. Check WP-Cron and the provider log before sending another copy.', 'euromail-smtp-email-api' );
 				}
 				if ( $row['next_attempt_at'] <= current_time( 'mysql' ) ) {
-					return __( 'The retry is due. Wait for WP-Cron to run. If this entry stays queued, check scheduled tasks before resending.', 'euromail-smtp-email-api' );
+					return __( 'The retry is due. Acceptance may be uncertain. Wait for WP-Cron; if the entry stays queued, check scheduled tasks and the provider log before sending again.', 'euromail-smtp-email-api' );
 				}
 				/* translators: %s: earliest retry time in the WordPress site timezone. */
-				return sprintf( __( 'WP-Cron can retry from %s (site time). Wait for the retry to avoid a duplicate.', 'euromail-smtp-email-api' ), $row['next_attempt_at'] );
+				return sprintf( __( 'WP-Cron can retry from %s (site time). Acceptance may be uncertain. Wait for the retry to avoid a duplicate.', 'euromail-smtp-email-api' ), $row['next_attempt_at'] );
 			case 'unknown':
 				return __( 'The provider may already have accepted this message. Do not resend until you check the provider log for the recipient and send time.', 'euromail-smtp-email-api' );
 			case 'failed':
 				return __( 'The send failed. Read the error below and check the sender, recipient and connection settings. Fix the cause before trying again.', 'euromail-smtp-email-api' );
 			case 'delivered':
-				return __( 'The receiving mail server accepted the message. If it is missing, ask the recipient to check spam, quarantine and mailbox rules.', 'euromail-smtp-email-api' );
+				return __( 'The receiving mail server accepted the message. Inbox placement is not confirmed. If it is missing, ask the recipient to check spam, quarantine and mailbox rules.', 'euromail-smtp-email-api' );
 			case 'opened':
 			case 'clicked':
 				return __( 'A tracking event was recorded. Automated scanners can trigger these events, so they cannot confirm a person read the email.', 'euromail-smtp-email-api' );
@@ -269,7 +269,9 @@ class Euromail_Log_Table extends WP_List_Table {
 				return '' !== (string) $item['backend'] ? esc_html( $item['backend'] ) : '&#8212;';
 
 			case 'status':
-				return esc_html( self::status_label( $item['status'] ) );
+				$reason = self::failure_reason( $item );
+				return esc_html( self::status_label( $item['status'] ) ) .
+					( '' !== $reason ? '<br /><span class="description">' . esc_html( self::shorten( $reason, 140 ) ) . '</span>' : '' );
 
 			case 'created_at':
 			case 'mail_to':
@@ -279,6 +281,35 @@ class Euromail_Log_Table extends WP_List_Table {
 			default:
 				return isset( $item[ $column_name ] ) ? esc_html( $item[ $column_name ] ) : '';
 		}
+	}
+
+	/**
+	 * Why a message that did not arrive failed, if the log knows.
+	 *
+	 * @param array $row Stored log entry.
+	 * @return string
+	 */
+	public static function failure_reason( array $row ) {
+		if ( ! in_array( $row['status'], array( 'failed', 'bounced', 'queued', 'unknown' ), true ) ) {
+			return '';
+		}
+
+		$events = json_decode( (string) ( $row['events'] ?? '' ), true );
+		$reason = Euromail_Delivery_Event::failure_reason( is_array( $events ) ? $events : array() );
+
+		return '' !== $reason ? $reason : (string) ( $row['error'] ?? '' );
+	}
+
+	/**
+	 * Mail servers write addresses as <name@example.com>, which
+	 * wp_html_excerpt() would remove as a tag.
+	 *
+	 * @param string $text   Plain text. Escape the result.
+	 * @param int    $length Most characters to keep.
+	 * @return string
+	 */
+	public static function shorten( $text, $length ) {
+		return mb_strlen( $text ) > $length ? mb_substr( $text, 0, $length ) . '…' : $text;
 	}
 
 	public function prepare_items() {

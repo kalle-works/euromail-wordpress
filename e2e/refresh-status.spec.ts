@@ -58,4 +58,6 @@ test( 'the "Refresh status" action ends on a clean ?action=view URL', async ( { 
 	// rather than failing open before ever redirecting.
 	await expect( page.locator( '.notice-success' ) ).toContainText( 'Status refreshed from Euromail.' );
 	await expect( page.locator( 'body' ) ).not.toContainText( 'headers already sent' );
+	await expect( page.locator( 'table.form-table tr', { hasText: 'Status' } ).locator( 'td' ).first() ).toHaveText( 'Delivered' );
+	await expect( page.locator( 'body' ) ).toContainText( '250 2.0.0 OK mock' );
 } );

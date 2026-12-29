@@ -27,17 +27,19 @@ class Test_Euromail_Log_Table extends WP_UnitTestCase {
 		parent::tear_down();
 	}
 
-
 	public function test_guidance_uses_the_recorded_handoff_and_available_evidence() {
 		$row = array(
 			'status'  => 'sent',
 			'backend' => 'smtp',
 		);
 		$this->assertStringContainsString( 'relay log', Euromail_Log_Table::delivery_guidance( $row ) );
+		$this->assertStringContainsString( 'Receiving-server delivery is not confirmed', Euromail_Log_Table::delivery_guidance( $row ) );
 		$row['backend'] = 'api';
 		$this->assertStringNotContainsString( 'Refresh status', Euromail_Log_Table::delivery_guidance( $row ) );
 		$row['api_id'] = 'copy-2';
 		$this->assertStringContainsString( 'Refresh status', Euromail_Log_Table::delivery_guidance( $row ) );
+		$this->assertStringContainsString( 'check the provider log if your key cannot read this email', Euromail_Log_Table::delivery_guidance( $row ) );
+		$this->assertStringContainsString( 'Receiving-server delivery is not confirmed', Euromail_Log_Table::delivery_guidance( $row ) );
 	}
 
 	public function test_guidance_covers_recipient_outcomes_and_uncertainty() {
@@ -45,7 +47,7 @@ class Test_Euromail_Log_Table extends WP_UnitTestCase {
 			'unknown'    => 'Do not resend',
 			'sending'    => 'no recorded result',
 			'failed'     => 'Read the error',
-			'delivered'  => 'quarantine',
+			'delivered'  => 'Inbox placement is not confirmed',
 			'opened'     => 'Automated scanners',
 			'clicked'    => 'Automated scanners',
 			'bounced'    => 'verify this address',
@@ -59,10 +61,13 @@ class Test_Euromail_Log_Table extends WP_UnitTestCase {
 	public function test_retry_guidance_distinguishes_future_due_and_missing_times() {
 		$row = array( 'status' => 'queued' );
 		$this->assertStringContainsString( 'without a recorded time', Euromail_Log_Table::delivery_guidance( $row ) );
+		$this->assertStringContainsString( 'Acceptance may be uncertain', Euromail_Log_Table::delivery_guidance( $row ) );
 		$row['next_attempt_at'] = current_time( 'mysql' );
 		$this->assertStringContainsString( 'retry is due', Euromail_Log_Table::delivery_guidance( $row ) );
+		$this->assertStringContainsString( 'Acceptance may be uncertain', Euromail_Log_Table::delivery_guidance( $row ) );
 		$row['next_attempt_at'] = '2099-12-01 14:00:00';
 		$this->assertStringContainsString( '2099-12-01 14:00:00 (site time)', Euromail_Log_Table::delivery_guidance( $row ) );
+		$this->assertStringContainsString( 'Acceptance may be uncertain', Euromail_Log_Table::delivery_guidance( $row ) );
 	}
 
 	private function insert_row( array $overrides = array() ) {

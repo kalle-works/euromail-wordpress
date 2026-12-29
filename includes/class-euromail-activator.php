@@ -19,16 +19,35 @@ class Euromail_Activator {
 	 *
 	 * @var string
 	 */
-	const DB_VERSION = '1.2.0';
+	const DB_VERSION = '1.4.0';
 
 	/**
 	 * Activation entry point.
 	 */
 	public static function activate() {
-		self::create_log_table();
-		update_option( 'euromail_db_version', self::DB_VERSION );
+		self::upgrade();
 		self::schedule_retention_pruning();
 		self::schedule_retry_queue();
+	}
+
+	/**
+	 * Bring the log up to the current version. Safe to repeat.
+	 */
+	public static function upgrade() {
+		global $wpdb;
+
+		self::create_log_table();
+		$table   = Euromail_Logger::table_name();
+		$columns = $wpdb->get_col( "SHOW COLUMNS FROM {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+		// If ALTER TABLE failed, keep logging without order metadata on the
+		// old schema. Retry the upgrade on a later request.
+		if ( ! in_array( 'order_id', $columns, true ) || ! in_array( 'email_type', $columns, true ) ) {
+			return;
+		}
+
+		Euromail_Logger::promote_confirmed_rows();
+		update_option( 'euromail_db_version', self::DB_VERSION );
 	}
 
 	/**
@@ -54,9 +73,9 @@ class Euromail_Activator {
 
 	/**
 	 * Create (or upgrade) the {$wpdb->prefix}euromail_log table via dbDelta().
-	 * Public: also called by Euromail_Plugin's runtime migration guard for
-	 * a site updated in place (no deactivate/reactivate cycle), not only
-	 * from activate(). dbDelta() only adds what's missing, so calling it
+	 * Reached through upgrade(), from activate() and from Euromail_Plugin's
+	 * runtime migration guard for a site updated in place (no
+	 * deactivate/reactivate cycle). dbDelta() only adds what's missing, so calling it
 	 * again on an already-current table is a safe no-op.
 	 */
 	public static function create_log_table() {
@@ -74,6 +93,8 @@ class Euromail_Activator {
 			message_id VARCHAR(255) DEFAULT NULL,
 			api_id VARCHAR(64) DEFAULT NULL,
 			parent_id BIGINT UNSIGNED DEFAULT NULL,
+			order_id BIGINT UNSIGNED DEFAULT NULL,
+			email_type VARCHAR(100) DEFAULT NULL,
 			api_context CHAR(64) DEFAULT NULL,
 			retry_until BIGINT UNSIGNED DEFAULT NULL,
 			idempotency_key CHAR(36) NOT NULL,
@@ -90,6 +111,7 @@ class Euromail_Activator {
 			KEY status (status),
 			KEY message_id (message_id),
 			KEY api_id (api_id),
+			KEY order_id (order_id),
 			UNIQUE KEY idempotency_key (idempotency_key),
 			KEY next_attempt_at (next_attempt_at)
 		) $charset_collate;";

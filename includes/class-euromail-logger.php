@@ -351,35 +351,46 @@ class Euromail_Logger {
 	}
 
 	/**
-	 * Merge an API-fetched events list into the existing local timeline,
-	 * deduped by type+timestamp, without ever dropping a locally-recorded
-	 * event the API response happens not to include.
+	 * Merge incoming events into the existing timeline without ever dropping
+	 * a recorded one. The webhook and the API can report the same event. The
+	 * record that explains it is kept.
 	 *
 	 * @param array $local_events    Row's existing decoded events.
-	 * @param array $incoming_events Newly-fetched events from the API.
+	 * @param array $incoming_events Newly received events.
 	 * @return array
 	 */
 	private static function merge_events( array $local_events, array $incoming_events ) {
-		$merged = $local_events;
+		$merged = array_values( array_filter( $local_events, 'is_array' ) );
 
 		foreach ( $incoming_events as $incoming ) {
-			$already_present = false;
-
-			foreach ( $merged as $existing ) {
-				if ( isset( $existing['type'], $existing['timestamp'] )
-					&& isset( $incoming['type'], $incoming['timestamp'] )
-					&& $existing['type'] === $incoming['type']
-					&& $existing['timestamp'] === $incoming['timestamp'] ) {
-					$already_present = true;
-					break;
+			foreach ( $merged as $index => $existing ) {
+				if ( Euromail_Delivery_Event::same( $existing, $incoming ) ) {
+					if ( '' === Euromail_Delivery_Event::detail( $existing ) && '' !== Euromail_Delivery_Event::detail( $incoming ) ) {
+						$merged[ $index ] = $incoming;
+					}
+					continue 2;
 				}
 			}
 
-			if ( ! $already_present ) {
-				$merged[] = $incoming;
-			}
+			$merged[] = $incoming;
 		}
 
 		return $merged;
+	}
+
+	/**
+	 * Correct API rows that earlier versions left at 'sent' although the
+	 * service had reported the receiving server's acceptance. That event is
+	 * only ever sent for the To recipient.
+	 */
+	public static function promote_confirmed_rows() {
+		global $wpdb;
+
+		$wpdb->query(
+			$wpdb->prepare(
+				'UPDATE ' . self::table_name() . " SET status = 'delivered' WHERE status = 'sent' AND backend = 'api' AND events LIKE %s", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
+				'%' . $wpdb->esc_like( '"type":"sent"' ) . '%'
+			)
+		);
 	}
 }

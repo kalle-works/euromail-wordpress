@@ -177,10 +177,41 @@ class Euromail_Smtp_Backend {
 	 */
 	private function add_recipients( PHPMailer $mail, $method, array $addresses ) {
 		foreach ( $addresses as $address ) {
-			foreach ( PHPMailer::parseAddresses( $address, null, PHPMailer::CHARSET_UTF8 ) as $parsed ) {
+			foreach ( self::parse_addresses( $address ) as $parsed ) {
 				$mail->$method( $parsed['address'], $parsed['name'] );
 			}
 		}
+	}
+
+	/**
+	 * Split an address list into names and valid addresses. PHPMailer's own
+	 * parser raises a PHP notice for every address on servers without the
+	 * IMAP extension, which PHP 8.4 no longer bundles, and there splits a
+	 * quoted name at its comma.
+	 *
+	 * @param string $addresses One or more "Name <addr>" or bare addresses.
+	 * @return array<int,array{address: string, name: string}>
+	 */
+	private static function parse_addresses( $addresses ) {
+		$parsed = array();
+
+		// Commas inside a quoted display name do not separate addresses.
+		foreach ( preg_split( '/,(?=(?:[^"]*"[^"]*")*[^"]*$)/', $addresses ) as $part ) {
+			$name    = '';
+			$address = trim( $part );
+			if ( preg_match( '/^(.*)<([^<>]+)>$/s', $address, $matches ) ) {
+				$name    = PHPMailer::decodeHeader( trim( $matches[1], "\"' \t" ), PHPMailer::CHARSET_UTF8 );
+				$address = trim( $matches[2] );
+			}
+			if ( PHPMailer::validateAddress( $address ) ) {
+				$parsed[] = array(
+					'address' => $address,
+					'name'    => $name,
+				);
+			}
+		}
+
+		return $parsed;
 	}
 
 	/**

@@ -89,6 +89,9 @@ jobs:
       - name: Verify release notes
         run: node bin/check-release-notes.mjs
 
+      - name: Verify the version bump and readme changelog
+        run: bash bin/check-bump-version.sh
+
       - name: Install PHP dependencies
         run: composer install --no-interaction
 

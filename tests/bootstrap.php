@@ -41,3 +41,6 @@ if ( ! class_exists( 'Euromail_Log_Table' ) ) {
 if ( ! class_exists( 'Euromail_Site_Health' ) ) {
 	require_once dirname( __DIR__ ) . '/includes/class-euromail-site-health.php';
 }
+if ( ! class_exists( 'Euromail_Failure_Notice' ) ) {
+	require_once dirname( __DIR__ ) . '/includes/class-euromail-failure-notice.php';
+}

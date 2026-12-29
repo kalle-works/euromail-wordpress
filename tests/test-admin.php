@@ -26,6 +26,9 @@ class Euromail_Test_Fake_Account_Resource {
 	}
 
 	public function get() {
+		if ( $this->result instanceof Throwable ) {
+			throw $this->result;
+		}
 		return $this->result;
 	}
 }
@@ -89,7 +92,6 @@ class Test_Euromail_Admin_Settings_Save extends WP_UnitTestCase {
 	}
 
 
-
 	public function test_default_test_link_requires_an_active_connection() {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 		update_option( 'euromail_backend', 'smtp' );
@@ -112,6 +114,12 @@ class Test_Euromail_Admin_Settings_Save extends WP_UnitTestCase {
 		$html = ob_get_clean();
 		$this->assertStringContainsString( 'Only the fallback is configured', $html );
 		$this->assertStringContainsString( 'Send a test with saved settings', $html );
+
+		ob_start();
+		$this->admin->render_send_test_page();
+		$html = ob_get_clean();
+		$this->assertStringContainsString( 'Only the fallback is configured', $html );
+		$this->assertStringNotContainsString( 'default connection is incomplete', $html );
 	}
 
 	public function test_secrets_are_write_only_and_can_be_cleared() {
@@ -278,6 +286,57 @@ class Test_Euromail_Admin_Verify_Key extends WP_Ajax_UnitTestCase {
 		}
 
 		$this->assertSame( 'em_live_saved', $seen_api_key );
+	}
+
+	private function verify_answer( $result ) {
+		$this->set_up_admin_user();
+		$this->register_ajax_handler();
+		add_filter(
+			'euromail_verify_key_client',
+			function () use ( $result ) {
+				return new Euromail_Test_Fake_Sdk_Client( $result );
+			}
+		);
+
+		$_POST['action']  = 'euromail_verify_key';
+		$_POST['nonce']   = wp_create_nonce( 'euromail_verify_key' );
+		$_POST['api_key'] = 'em_live_typed';
+
+		try {
+			$this->_handleAjax( 'euromail_verify_key' );
+		} catch ( WPAjaxDieContinueException $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- see the first test.
+			// See above.
+		}
+
+		return json_decode( $this->_last_response, true );
+	}
+
+	public function test_ajax_accepts_a_key_that_may_not_read_the_account() {
+		$answer = $this->verify_answer( new EuroMail\Exceptions\AuthenticationException( 'no scope', 403, 'permission_error', 'INSUFFICIENT_SCOPE' ) );
+
+		$this->assertTrue( $answer['success'] );
+		$this->assertStringContainsString( 'limited permissions', $answer['data']['message'] );
+	}
+
+	/**
+	 * Any other refusal means the key does not work, a 403 included.
+	 *
+	 * @dataProvider refusals
+	 */
+	public function test_ajax_refuses_a_key_the_service_refuses( $status, $code ) {
+		$answer = $this->verify_answer( new EuroMail\Exceptions\AuthenticationException( 'refused', $status, null, $code ) );
+
+		$this->assertFalse( $answer['success'] );
+		$this->assertSame( 'refused', $answer['data']['message'] );
+	}
+
+	public static function refusals() {
+		return array(
+			'unknown key'         => array( 401, 'UNAUTHORIZED' ),
+			'401 with scope code' => array( 401, 'INSUFFICIENT_SCOPE' ),
+			'other refusal'       => array( 403, 'FORBIDDEN' ),
+			'no error code'       => array( 403, null ),
+		);
 	}
 }
 
@@ -956,6 +1015,17 @@ class Test_Euromail_Admin_Test_Send extends WP_UnitTestCase {
 		$before = did_filter( 'wp_mail' );
 		$html   = $this->render_test();
 		$this->assertStringContainsString( 'Open settings', $html );
+		$this->assertSame( $before, did_filter( 'wp_mail' ) );
+	}
+
+	public function test_inactive_api_credentials_do_not_enable_a_default_test() {
+		update_option( 'euromail_backend', 'smtp' );
+		update_option( 'euromail_fallback_enabled', false );
+		$before = did_filter( 'wp_mail' );
+		$html   = $this->render_test();
+		$this->assertStringContainsString( 'default connection is incomplete', $html );
+		$this->assertStringContainsString( 'You can still force a test through another configured backend.', $html );
+		$this->assertStringContainsString( 'No sending method is available', $html );
 		$this->assertSame( $before, did_filter( 'wp_mail' ) );
 	}
 
