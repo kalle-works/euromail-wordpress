@@ -80,9 +80,12 @@ register_deactivation_hook( EUROMAIL_PLUGIN_FILE, array( 'Euromail_Deactivator',
  */
 function euromail_cron_schedules( $schedules ) {
 	if ( ! isset( $schedules['euromail_minutely'] ) ) {
+		// Other plugins can ask for schedules before init. The cron
+		// interval must already exist, but translating its display label
+		// that early triggers a WordPress 6.7+ loading notice.
 		$schedules['euromail_minutely'] = array(
 			'interval' => 60,
-			'display'  => __( 'Every minute (Euromail retry queue)', 'euromail-smtp-email-api' ),
+			'display'  => did_action( 'init' ) ? __( 'Every minute (Euromail retry queue)', 'euromail-smtp-email-api' ) : 'Every minute (Euromail retry queue)',
 		);
 	}
 
