@@ -28,6 +28,44 @@ class Test_Euromail_Plugin extends WP_UnitTestCase {
 		parent::tear_down();
 	}
 
+	public function test_cron_display_label_translates_only_after_init() {
+		global $wp_actions;
+
+		$init_count        = $wp_actions['init'] ?? null;
+		$translation_calls = 0;
+		$translate         = static function ( $translation, $text, $domain ) use ( &$translation_calls ) {
+			if ( 'euromail-smtp-email-api' === $domain && 'Every minute (Euromail retry queue)' === $text ) {
+				++$translation_calls;
+				return 'Localized retry queue';
+			}
+			return $translation;
+		};
+
+		add_filter( 'gettext', $translate, 10, 3 );
+		try {
+			// Simulate a plugin asking for schedules before the init hook.
+			// The interval is needed immediately, but the label can wait.
+			unset( $wp_actions['init'] );
+			$schedules = euromail_cron_schedules( array() );
+			$this->assertSame( 60, $schedules['euromail_minutely']['interval'] );
+			$this->assertSame( 'Every minute (Euromail retry queue)', $schedules['euromail_minutely']['display'] );
+			$this->assertSame( 0, $translation_calls );
+
+			$wp_actions['init'] = 1;
+			$schedules          = euromail_cron_schedules( array() );
+			$this->assertSame( 60, $schedules['euromail_minutely']['interval'] );
+			$this->assertSame( 'Localized retry queue', $schedules['euromail_minutely']['display'] );
+			$this->assertSame( 1, $translation_calls );
+		} finally {
+			remove_filter( 'gettext', $translate, 10 );
+			if ( null === $init_count ) {
+				unset( $wp_actions['init'] );
+			} else {
+				$wp_actions['init'] = $init_count;
+			}
+		}
+	}
+
 	public function test_init_schedules_both_events_when_configured_and_missing() {
 		update_option( 'euromail_api_key', 'em_live_test' );
 
