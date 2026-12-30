@@ -1,3 +1,9 @@
+## [1.4.2](https://github.com/kalle-works/euromail-wordpress/compare/v1.4.1...v1.4.2) (2026-12-30)
+
+### Bug Fixes
+
+* avoid early translation of retry queue schedule labels ([#23](https://github.com/kalle-works/euromail-wordpress/issues/23)) ([9b5c951](https://github.com/kalle-works/euromail-wordpress/commit/9b5c951aff38d6e3e10f51574d67ea8326f8cf5e))
+
 ## [1.4.1](https://github.com/kalle-works/euromail-wordpress/compare/v1.4.0...v1.4.1) (2026-12-29)
 
 ### Bug Fixes
