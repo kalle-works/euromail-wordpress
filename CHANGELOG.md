@@ -1,3 +1,9 @@
+## [1.5.0](https://github.com/kalle-works/euromail-wordpress/compare/v1.4.2...v1.5.0) (2026-12-31)
+
+### Features
+
+* show delivery guidance in the log list ([#29](https://github.com/kalle-works/euromail-wordpress/issues/29)) ([f2275d1](https://github.com/kalle-works/euromail-wordpress/commit/f2275d17a37d8626ed8ba185161e7dc3c15d3e34))
+
 ## [1.4.2](https://github.com/kalle-works/euromail-wordpress/compare/v1.4.1...v1.4.2) (2026-12-30)
 
 ### Bug Fixes
