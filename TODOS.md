@@ -1,6 +1,6 @@
 # EuroMail for WordPress — TODOs
 
-Updated: 2026-12-30. This is the working backlog for the plugin. Product direction comes from [EuroMail's VISION.md](https://github.com/kalle-works/euromail.dev/blob/main/VISION.md). GitHub issues and PRs track implementation; this file records priority, scope and acceptance criteria.
+Updated: 2026-12-31. This is the working backlog for the plugin. Product direction comes from [EuroMail's VISION.md](https://github.com/kalle-works/euromail.dev/blob/main/VISION.md). GitHub issues and PRs track implementation; this file records priority, scope and acceptance criteria.
 
 ## How to work
 
@@ -33,7 +33,7 @@ The aim is organic discovery of EuroMail, not adding general-purpose SEO functio
 
 ## P1 — WordPress admin design
 
-- [ ] **Improve one screen at a time.** Build on the released setup and diagnosis guidance in #13 and Send Test form in #27. Prioritize a clear next action on the overview and settings screens, then make the log, recipient timeline and WooCommerce panel easier to scan. Keep native WordPress navigation and accessible controls. Refresh directory screenshots after release.
+- [ ] **Improve one screen at a time.** Build on the released setup and diagnosis guidance in #13 and Send Test form in #27. [PR #29](https://github.com/kalle-works/euromail-wordpress/pull/29) adds the existing status-specific next action directly to each log-list row, so provider acceptance, receiving-server delivery and uncertainty are visible without opening the entry. Continue with the overview, settings, recipient timeline and WooCommerce panel. Keep native WordPress navigation and accessible controls. Refresh directory screenshots after release.
 
 ## P1 — WooCommerce automation
 
