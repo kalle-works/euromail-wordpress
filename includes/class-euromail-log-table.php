@@ -269,7 +269,7 @@ class Euromail_Log_Table extends WP_List_Table {
 				return '' !== (string) $item['backend'] ? esc_html( $item['backend'] ) : '&#8212;';
 
 			case 'status':
-				$reason = self::failure_reason( $item );
+				$reason   = self::failure_reason( $item );
 				$guidance = self::delivery_guidance( $item );
 				return esc_html( self::status_label( $item['status'] ) ) .
 					( '' !== $reason ? '<br /><span class="description">' . esc_html( self::shorten( $reason, 140 ) ) . '</span>' : '' ) .

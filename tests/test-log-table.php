@@ -17,8 +17,8 @@ class Test_Euromail_Log_Table extends WP_UnitTestCase {
 
 	/** Render a protected column for focused status-cell assertions. */
 	private function render_column( array $row, $column ) {
-		$table    = new Euromail_Log_Table();
-		$method   = new ReflectionMethod( Euromail_Log_Table::class, 'column_default' );
+		$table  = new Euromail_Log_Table();
+		$method = new ReflectionMethod( Euromail_Log_Table::class, 'column_default' );
 		$method->setAccessible( true );
 
 		return $method->invoke( $table, $row, $column );
