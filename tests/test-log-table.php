@@ -15,6 +15,15 @@
 
 class Test_Euromail_Log_Table extends WP_UnitTestCase {
 
+	/** Render a protected column for focused status-cell assertions. */
+	private function render_column( array $row, $column ) {
+		$table    = new Euromail_Log_Table();
+		$method   = new ReflectionMethod( Euromail_Log_Table::class, 'column_default' );
+		$method->setAccessible( true );
+
+		return $method->invoke( $table, $row, $column );
+	}
+
 	public function set_up() {
 		parent::set_up();
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
@@ -68,6 +77,22 @@ class Test_Euromail_Log_Table extends WP_UnitTestCase {
 		$row['next_attempt_at'] = '2099-12-01 14:00:00';
 		$this->assertStringContainsString( '2099-12-01 14:00:00 (site time)', Euromail_Log_Table::delivery_guidance( $row ) );
 		$this->assertStringContainsString( 'Acceptance may be uncertain', Euromail_Log_Table::delivery_guidance( $row ) );
+	}
+
+	public function test_status_cell_shows_actionable_guidance_without_opening_the_entry() {
+		$html = $this->render_column(
+			array(
+				'status'  => 'sent',
+				'backend' => 'api',
+				'api_id'  => 'msg-123',
+			),
+			'status'
+		);
+
+		$this->assertStringContainsString( 'Sent', $html );
+		$this->assertStringContainsString( 'API accepted the message for sending', $html );
+		$this->assertStringContainsString( 'Receiving-server delivery is not confirmed', $html );
+		$this->assertStringContainsString( 'euromail-status-guidance', $html );
 	}
 
 	private function insert_row( array $overrides = array() ) {

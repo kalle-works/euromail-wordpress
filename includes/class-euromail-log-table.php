@@ -270,8 +270,10 @@ class Euromail_Log_Table extends WP_List_Table {
 
 			case 'status':
 				$reason = self::failure_reason( $item );
+				$guidance = self::delivery_guidance( $item );
 				return esc_html( self::status_label( $item['status'] ) ) .
-					( '' !== $reason ? '<br /><span class="description">' . esc_html( self::shorten( $reason, 140 ) ) . '</span>' : '' );
+					( '' !== $reason ? '<br /><span class="description">' . esc_html( self::shorten( $reason, 140 ) ) . '</span>' : '' ) .
+					'<br /><span class="description euromail-status-guidance">' . esc_html( self::shorten( $guidance, 220 ) ) . '</span>';
 
 			case 'created_at':
 			case 'mail_to':
