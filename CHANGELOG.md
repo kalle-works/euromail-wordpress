@@ -1,3 +1,9 @@
+## [1.5.1](https://github.com/kalle-works/euromail-wordpress/compare/v1.5.0...v1.5.1) (2027-01-01)
+
+### Bug Fixes
+
+* clarify WordPress.org listing description ([#30](https://github.com/kalle-works/euromail-wordpress/issues/30)) ([944a7f7](https://github.com/kalle-works/euromail-wordpress/commit/944a7f7b7a59b43720f0e83209bdc2607aedb732))
+
 ## [1.5.0](https://github.com/kalle-works/euromail-wordpress/compare/v1.4.2...v1.5.0) (2026-12-31)
 
 ### Features
