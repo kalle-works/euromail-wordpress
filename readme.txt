@@ -8,7 +8,7 @@ Stable tag: 1.5.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Send WordPress and WooCommerce emails via SMTP or the EuroMail API. Check the email log and follow API delivery and bounce events in WordPress.
+Send via SMTP without a EuroMail account or via the EuroMail.dev API. Diagnose WooCommerce order emails; view API delivery events in the log.
 
 == Description ==
 
