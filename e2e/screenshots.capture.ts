@@ -133,6 +133,7 @@ test( 'capture wordpress.org listing screenshots', async ( { page, request } ) =
 	// --- Screenshot 5: WooCommerce order diagnostics with synthetic data. ---
 	// Keep the fixture in the mounted plugin tree so this remains reproducible
 	// even when wp-env decorates or redirects WP-CLI output.
+	let activatedWooCommerce = false;
 	try {
 		wp( 'plugin', 'is-installed', 'woocommerce' );
 	} catch {
@@ -142,10 +143,11 @@ test( 'capture wordpress.org listing screenshots', async ( { page, request } ) =
 		wp( 'plugin', 'is-active', 'woocommerce' );
 	} catch {
 		wp( 'plugin', 'activate', 'woocommerce' );
+		activatedWooCommerce = true;
 	}
 	const fixtureFilename = `.woocommerce-screenshot-${ Date.now() }.json`;
 	const fixturePath = path.join( __dirname, fixtureFilename );
-	let fixture: { url: string; id: number };
+	let fixture: { url: string; id: number } | null = null;
 	try {
 		wp( 'eval', `
 		$order = wc_create_order();
@@ -170,11 +172,20 @@ test( 'capture wordpress.org listing screenshots', async ( { page, request } ) =
 	} finally {
 		fs.rmSync( fixturePath, { force: true } );
 	}
-	await page.goto( fixture.url );
-	await page.waitForLoadState( 'networkidle' );
-	await page.waitForTimeout( 300 );
-	await page.screenshot( { path: path.join( OUTPUT_DIR, 'screenshot-5.png' ), fullPage: true } );
-	wp( 'eval', `wc_get_order( ${ fixture.id } )->delete( true );` );
+	if ( ! fixture ) {
+		throw new Error( 'Could not create the WooCommerce screenshot fixture.' );
+	}
+	try {
+		await page.goto( fixture.url );
+		await page.waitForLoadState( 'networkidle' );
+		await page.waitForTimeout( 300 );
+		await page.screenshot( { path: path.join( OUTPUT_DIR, 'screenshot-5.png' ), fullPage: true } );
+	} finally {
+		wp( 'eval', `wc_get_order( ${ fixture.id } )->delete( true );` );
+		if ( activatedWooCommerce ) {
+			wp( 'plugin', 'deactivate', 'woocommerce' );
+		}
+	}
 
 	// The "ben@example.com" row is left 'queued' with a real next_attempt_at
 	// — left in place, the shared dev environment's own retry cron would
