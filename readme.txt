@@ -106,6 +106,7 @@ For inline images passed through the WordPress embeds parameter, configure SMTP 
 2. Delivery log: status filters, search and resend for eligible entries.
 3. Log entry detail: the full event timeline for a single email.
 4. Send Test: check that your configuration works before relying on it.
+5. WooCommerce order: per-recipient delivery status, reason and next action.
 
 == Changelog ==
 

@@ -2,11 +2,11 @@ import { test, Page } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as crypto from 'crypto';
-import { execSync } from 'child_process';
+import { execFileSync } from 'child_process';
 import { login } from './helpers';
 
 /**
- * Captures the four wordpress.org listing screenshots into .wordpress-org/,
+ * Captures the five wordpress.org listing screenshots into .wordpress-org/,
  * deployed as SVN assets by release.yml (ASSETS_DIR). Not part of the test
  * suite — deliberately named so it doesn't match playwright.config.ts's
  * `*.spec.ts` testMatch glob, which is also why running it needs its own
@@ -19,6 +19,14 @@ const MOCK_API_URL = 'http://localhost:8825';
 const WEBHOOK_URL = 'http://localhost:8888/wp-json/euromail/v1/webhook';
 const WEBHOOK_SECRET = 'screenshot-capture-secret';
 const OUTPUT_DIR = path.join( __dirname, '..', '.wordpress-org' );
+
+function wp( ...args: string[] ): string {
+	return execFileSync( 'npx', [ 'wp-env', 'run', 'cli', 'wp', '--', ...args ], {
+		cwd: path.join( __dirname, '..' ),
+		encoding: 'utf8',
+		timeout: 180_000,
+	} );
+}
 
 function sign( body: string, secret: string, timestamp = Math.floor( Date.now() / 1000 ) ): string {
 	const signature = crypto.createHmac( 'sha256', secret ).update( `${ timestamp }.${ body }` ).digest( 'hex' );
@@ -54,10 +62,7 @@ test( 'capture wordpress.org listing screenshots', async ( { page, request } ) =
 	// This dev wp-env database accumulates rows from every e2e run against
 	// it; start from an empty log so the listing screenshots show only the
 	// rows this script itself creates, not weeks of leftover test data.
-	execSync(
-		'npx wp-env run cli wp eval \'global $wpdb; $wpdb->query( "TRUNCATE TABLE {$wpdb->prefix}euromail_log" );\'',
-		{ cwd: path.join( __dirname, '..' ), stdio: 'inherit' }
-	);
+	wp( 'eval', 'global $wpdb; $wpdb->query( "TRUNCATE TABLE {$wpdb->prefix}euromail_log" );' );
 
 	await login( page );
 	await request.post( `${ MOCK_API_URL }/_reset` );
@@ -125,16 +130,70 @@ test( 'capture wordpress.org listing screenshots', async ( { page, request } ) =
 	await page.waitForTimeout( 300 ); // Let the post-reload layout fully settle before capturing.
 	await page.screenshot( { path: path.join( OUTPUT_DIR, 'screenshot-4.png' ), fullPage: true } );
 
+	// --- Screenshot 5: WooCommerce order diagnostics with synthetic data. ---
+	// Keep the fixture in the mounted plugin tree so this remains reproducible
+	// even when wp-env decorates or redirects WP-CLI output.
+	let activatedWooCommerce = false;
+	try {
+		wp( 'plugin', 'is-installed', 'woocommerce' );
+	} catch {
+		wp( 'plugin', 'install', 'woocommerce', '--version=11.4.1' );
+	}
+	try {
+		wp( 'plugin', 'is-active', 'woocommerce' );
+	} catch {
+		wp( 'plugin', 'activate', 'woocommerce' );
+		activatedWooCommerce = true;
+	}
+	const fixtureFilename = `.woocommerce-screenshot-${ Date.now() }.json`;
+	const fixturePath = path.join( __dirname, fixtureFilename );
+	let fixture: { url: string; id: number } | null = null;
+	try {
+		wp( 'eval', `
+		$order = wc_create_order();
+		$order->set_billing_email( "aino@example.com" );
+		$order->set_billing_first_name( "Aino" );
+		$order->save();
+		Euromail_Logger::create( array(
+			'status' => 'delivered', 'backend' => 'api', 'api_id' => 'screenshot-delivered',
+			'mail_to' => 'aino@example.com', 'subject' => 'Processing order',
+			'order_id' => $order->get_id(), 'email_type' => 'customer_processing_order',
+			'events' => wp_json_encode( array( array( 'type' => 'sent', 'smtp_response' => '250 2.0.0 OK' ) ) ),
+		) );
+		Euromail_Logger::create( array(
+			'status' => 'bounced', 'backend' => 'api', 'api_id' => 'screenshot-bounced',
+			'mail_to' => 'shop@example.com', 'subject' => 'New order',
+			'order_id' => $order->get_id(), 'email_type' => 'new_order',
+			'error' => '550 mailbox unavailable',
+		) );
+		file_put_contents( EUROMAIL_PLUGIN_DIR . 'e2e/${ fixtureFilename }', wp_json_encode( array( 'url' => $order->get_edit_order_url(), 'id' => $order->get_id() ) ) );
+		` );
+		fixture = JSON.parse( fs.readFileSync( fixturePath, 'utf8' ) );
+	} finally {
+		fs.rmSync( fixturePath, { force: true } );
+	}
+	if ( ! fixture ) {
+		throw new Error( 'Could not create the WooCommerce screenshot fixture.' );
+	}
+	try {
+		await page.goto( fixture.url );
+		await page.waitForLoadState( 'networkidle' );
+		await page.waitForTimeout( 300 );
+		await page.screenshot( { path: path.join( OUTPUT_DIR, 'screenshot-5.png' ), fullPage: true } );
+	} finally {
+		wp( 'eval', `wc_get_order( ${ fixture.id } )->delete( true );` );
+		if ( activatedWooCommerce ) {
+			wp( 'plugin', 'deactivate', 'woocommerce' );
+		}
+	}
+
 	// The "ben@example.com" row is left 'queued' with a real next_attempt_at
 	// — left in place, the shared dev environment's own retry cron would
 	// pick it up and fire an unexpected extra request against the mock API
 	// the next time any other e2e spec runs (this bit a real run of
 	// retry-queue.spec.ts while building this script). Leave the log empty
 	// again, the same way it started.
-	execSync(
-		'npx wp-env run cli wp eval \'global $wpdb; $wpdb->query( "TRUNCATE TABLE {$wpdb->prefix}euromail_log" );\'',
-		{ cwd: path.join( __dirname, '..' ), stdio: 'inherit' }
-	);
+	wp( 'eval', 'global $wpdb; $wpdb->query( "TRUNCATE TABLE {$wpdb->prefix}euromail_log" );' );
 
 	// eslint-disable-next-line no-console
 	console.log( `Screenshots written to ${ OUTPUT_DIR }` );
