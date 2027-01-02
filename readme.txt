@@ -4,7 +4,7 @@ Tags: smtp, email log, woocommerce, email delivery, transactional email
 Requires at least: 5.7
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.5.1
+Stable tag: 1.5.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -109,6 +109,9 @@ For inline images passed through the WordPress embeds parameter, configure SMTP 
 5. WooCommerce order: per-recipient delivery status, reason and next action.
 
 == Changelog ==
+
+= 1.5.2 =
+* See the [release notes](https://github.com/kalle-works/euromail-wordpress/releases/tag/v1.5.2).
 
 = 1.5.1 =
 * See the [release notes](https://github.com/kalle-works/euromail-wordpress/releases/tag/v1.5.1).

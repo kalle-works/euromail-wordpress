@@ -1,3 +1,9 @@
+## [1.5.2](https://github.com/kalle-works/euromail-wordpress/compare/v1.5.1...v1.5.2) (2027-01-02)
+
+### Bug Fixes
+
+* add WooCommerce diagnostics listing screenshot ([#32](https://github.com/kalle-works/euromail-wordpress/issues/32)) ([adf00cc](https://github.com/kalle-works/euromail-wordpress/commit/adf00cc035aaa30c690120b9f71658a21ea08e67))
+
 ## [1.5.1](https://github.com/kalle-works/euromail-wordpress/compare/v1.5.0...v1.5.1) (2027-01-01)
 
 ### Bug Fixes
